@@ -107,13 +107,33 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:.
 
   <div class="timeline">
 
-    <!-- 2026.09.021 — Actuelle -->
+    <!-- 2026.09.023 — Actuelle -->
     <div class="release latest">
+      <div class="release-dot"></div>
+      <div class="release-head">
+        <span class="release-version">2026.09.023</span>
+        <span class="release-date">Septembre 2026</span>
+        <span class="release-tag tag-latest">Actuelle</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-title">Sécurité — suite de revue externe</div>
+          <ul class="change-list">
+            <li class="improve"><strong>Nettoyage du dépôt</strong> — des fichiers de travail internes (notes, captures, correctifs en cours) avaient été publiés par erreur : retirés du dépôt et de tout son historique.</li>
+            <li class="fix"><strong>DOMPurify mis à jour (3.0.6 → 3.4.15)</strong> — le filtre du rendu Markdown (journal, aides de jeu) intègre les correctifs de sécurité publiés depuis.</li>
+            <li class="improve"><strong>Conteneur backend durci</strong> — tourne en utilisateur non-root, dépendances installées depuis le verrou, système de fichiers en lecture seule, capacités noyau retirées.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2026.09.021 -->
+    <div class="release">
       <div class="release-dot"></div>
       <div class="release-head">
         <span class="release-version">2026.09.021</span>
         <span class="release-date">Septembre 2026</span>
-        <span class="release-tag tag-latest">Actuelle</span>
+        <span class="release-tag">Précédente</span>
       </div>
       <div class="release-body">
         <div class="change-group">

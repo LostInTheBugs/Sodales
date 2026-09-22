@@ -1,6 +1,6 @@
 {
   "name": "sodales-backend",
-  "version": "2026.09.022",
+  "version": "2026.09.023",
   "description": "Sodales — self-hosted virtual tabletop (VTT) backend",
   "main": "server.js",
   "scripts": {

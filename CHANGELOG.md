@@ -2,6 +2,13 @@
 
 All notable changes to Sodales are documented in this file.
 
+## 2026.09.023 (2026-09-22)
+
+### External review follow-up — repository hygiene, DOMPurify, container hardening
+- **Internal work files removed from the repository — and from its history**: `claude/` (working notes, screenshots and a leftover token from a throw-away local session), `patch.diff`, `wip_socket_index.patch`, `RESUME.md` and compiled `__pycache__` artefacts had been swept in by a too-broad `git add` in 2026.09.019. They are purged from every commit; `.gitignore` now guards the paths (`claude/`, `*.patch`, `*.diff`, `RESUME.md`, `__pycache__/`). The leftover token was signed with a local-only secret and is accepted by neither the production nor the test instance (both verified).
+- **DOMPurify 3.0.6 → 3.4.15** (vendored): 3.0.6 predates the published sanitiser bypasses fixed across 3.1.x–3.4.x (prototype pollution, mXSS, `IN_PLACE` / `SAFE_FOR_TEMPLATES` issues). Cache-buster bumped so browsers fetch the new file.
+- **Backend container hardened**: runs as the unprivileged `node` user, `npm ci` against the lockfile instead of `npm install`, `.dockerignore` added so the build context no longer ships `tests/` or a local `node_modules/`; compose sets `read_only: true` (with a `tmpfs` for `/tmp`), `cap_drop: [ALL]` and `no-new-privileges` on the `rpg` service.
+
 ## 2026.09.022 (2026-09-21)
 
 ### Fixes — CI guard test

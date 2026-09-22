@@ -15,7 +15,9 @@
 #   - PostgreSQL jamais publié sur l'hôte (réseau interne uniquement) ;
 #   - backend lié à 127.0.0.1 par défaut (RPG_BIND) ;
 #   - journaux Docker bornés (rotation automatique) ;
-#   - limites mémoire/CPU généreuses : ajustez selon la machine.
+#   - limites mémoire/CPU généreuses : ajustez selon la machine ;
+#   - conteneur backend en lecture seule et sans capacités noyau (seul le
+#     volume ./frontend/uploads reste inscriptible), utilisateur non-root.
 # Sauvegardes : voir backup.sh / restore.sh.
 
 services:
@@ -64,6 +66,15 @@ services:
       UPLOAD_DIR: "/app/uploads"
     volumes:
       - ./frontend/uploads:/app/uploads
+    # Durcissement : racine en lecture seule (seul le volume d'uploads est
+    # inscriptible), capacités noyau retirées, pas d'escalade de privilèges,
+    # /tmp en mémoire. L'image tourne déjà en utilisateur « node ».
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:${RPG_PORT:-8007}/rpg/api/health || exit 1"]
       interval: 15s

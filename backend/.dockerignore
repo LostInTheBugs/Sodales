@@ -1,0 +1,10 @@
+# Contexte de build = backend/ : n'embarque que le nécessaire à l'exécution.
+node_modules
+tests
+*.log
+*.bak
+.env
+Dockerfile
+.dockerignore
+coverage
+.git
