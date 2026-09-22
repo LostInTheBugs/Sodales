@@ -45,3 +45,11 @@ frontend/maps/*.jpg
 frontend/maps/*.png
 frontend/.assets-version
 backups/
+
+# ── Fichiers de travail internes — jamais publiés ──────────────
+claude/
+*.patch
+*.diff
+RESUME.md
+__pycache__/
+*.pyc
