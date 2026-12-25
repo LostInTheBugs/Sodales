@@ -169,7 +169,7 @@ function openCharSheetModal() {
     const mod = Math.floor((val - 10) / 2);
     return `<div class="stat-edit-box">
       <label>${s.label}</label>
-      <input type="number" id="mcs-stat-${s.key}" min="1" max="30" value="${val}" data-act="updateStatMod" data-a='["${s.key}"]'/>
+      <input type="number" id="mcs-stat-${s.key}" min="1" max="30" value="${esc(val)}" data-act="updateStatMod" data-a='["${s.key}"]'/>
       <div class="stat-mod" id="mcs-mod-${s.key}">${mod>=0?'+':''}${mod}</div>
     </div>`;
   }).join('');
@@ -216,9 +216,9 @@ function openCharSheetModal() {
     return `<div class="slot-box" title="Clic long pour reset les utilisés" data-act="setValueById" data-a='["mcs-slot-used-${lvl}", 0]'>
       <label>Niv. ${lvl}</label>
       <div class="slot-box-inputs">
-        <input type="number" id="mcs-slot-used-${lvl}" min="0" max="9" value="${usedVal}" title="Emplacements utilisés" style="color:var(--danger)"/>
+        <input type="number" id="mcs-slot-used-${lvl}" min="0" max="9" value="${esc(usedVal)}" title="Emplacements utilisés" style="color:var(--danger)"/>
         <span>/</span>
-        <input type="number" id="mcs-slot-${lvl}" min="0" max="9" value="${maxVal}" title="Emplacements maximum"/>
+        <input type="number" id="mcs-slot-${lvl}" min="0" max="9" value="${esc(maxVal)}" title="Emplacements maximum"/>
       </div>
     </div>`;
   }).join('');

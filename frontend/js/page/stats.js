@@ -8,7 +8,7 @@ let _statsData = null;
     const user = await API.auth.me();
     setUser(user);
     const av = document.getElementById('userAvatar');
-    if (user.avatar_url) av.innerHTML = `<img src="${user.avatar_url}" alt="${user.username}"/>`;
+    if (user.avatar_url) av.innerHTML = `<img src="${esc(user.avatar_url)}" alt="${esc(user.username)}"/>`;
     else av.textContent = user.username[0].toUpperCase();
     document.getElementById('userName').textContent = user.username;
     if (user.is_admin || user.tier === 'admin') {
@@ -28,7 +28,7 @@ async function loadStats() {
     if (!r.ok) throw new Error(_statsData.error || 'Erreur');
     renderStats();
   } catch (e) {
-    document.getElementById('loader').innerHTML = `<span style="color:var(--danger)">Erreur : ${e.message}</span>`;
+    document.getElementById('loader').innerHTML = `<span style="color:var(--danger)">Erreur : ${esc(e.message)}</span>`;
   }
 }
 
@@ -76,5 +76,4 @@ document.addEventListener('click', e => {
   if (!document.getElementById('userDropdown').contains(e.target))
     document.getElementById('dropdownMenu').classList.remove('open');
 });
-function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function logout() { clearToken(); localStorage.removeItem('rpg_user'); window.location.href = '/'; }

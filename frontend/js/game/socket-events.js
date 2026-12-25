@@ -66,7 +66,7 @@ function connectSocket() {
     }
     const resultEl = document.getElementById('lastRollResult');
     if (resultEl) resultEl.innerHTML =
-      `<strong style="color:var(--accent)">${data.character_name}</strong> → ${data.dice} = <strong>${data.total}</strong>`;
+      `<strong style="color:var(--accent)">${esc(data.character_name)}</strong> → ${esc(data.dice)} = <strong>${esc(data.total)}</strong>`;
   });
 
   socket.on('token_moved', ({ token_id, x, y, facing }) => {
@@ -134,7 +134,7 @@ function renderPlayersDropdown() {
     html += `<div class="pd-section-label">● En ligne</div>`;
     html += onlineArr.map(u => `
       <div class="pd-row">
-        <div class="pd-avatar" style="background:${userColor(u.username)}">${u.username[0].toUpperCase()}</div>
+        <div class="pd-avatar" style="background:${userColor(u.username)}">${esc(u.username[0].toUpperCase())}</div>
         <span class="pd-name">${esc(u.username)}${u.role==='gm'?' 🛡':''}</span>
         <div class="pd-status online"></div>
       </div>`).join('');
@@ -143,7 +143,7 @@ function renderPlayersDropdown() {
     html += `<div class="pd-section-label" style="margin-top:.3rem;">○ Hors ligne</div>`;
     html += offlineArr.map(m => `
       <div class="pd-row" style="opacity:.45;">
-        <div class="pd-avatar" style="background:${userColor(m.username||'?')}">${(m.username||'?')[0].toUpperCase()}</div>
+        <div class="pd-avatar" style="background:${userColor(m.username||'?')}">${esc((m.username||'?')[0].toUpperCase())}</div>
         <span class="pd-name">${esc(m.username||'?')}${m.role==='gm'?' 🛡':''}</span>
         <div class="pd-status offline"></div>
       </div>`).join('');

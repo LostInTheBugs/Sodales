@@ -58,7 +58,7 @@ function initTableOverlay() {
       <div class="qr-label">Scannez pour rejoindre</div>
     </div>
     <div class="to-bottom">
-      <span class="camp-name">${cName}</span>
+      <span class="camp-name">${esc(cName)}</span>
       <span>·</span>
       <span id="tableOnlineCount">0 en ligne</span>
       <button class="tool-btn" data-act="unlockTable" style="font-size:.7rem;padding:.15rem .5rem;" title="Déverrouiller l'écran">🔓 Déverrouiller</button>

@@ -1000,7 +1000,7 @@ function rollCombatAttack() {
   const targetName   = _combatTarget?.label   || _combatTarget?.char_name  || '?';
   const bonusStr     = atkBonus >= 0 ? `+${atkBonus}` : `${atkBonus}`;
 
-  let html = `<b>${atkName}</b> · d20 <b>${d20}</b> ${bonusStr} = <b>${total}</b> vs CA ${targetAC}<br>`;
+  let html = `<b>${esc(atkName)}</b> · d20 <b>${d20}</b> ${bonusStr} = <b>${total}</b> vs CA ${targetAC}<br>`;
   let chatTxt = '';
 
   if (isFumbl) {
@@ -1016,11 +1016,11 @@ function rollCombatAttack() {
     }
     const rollsStr = dmg.rolls.length ? dmg.rolls.map(Math.abs).join('+') + ' = ' : '';
     html += `Dégâts: ${rollsStr}<b>${dmgTotal}</b>`;
-    if (dmgType) html += ` <span style="color:var(--text2);">(${dmgType})</span>`;
+    if (dmgType) html += ` <span style="color:var(--text2);">(${esc(dmgType)})</span>`;
 
     // Appliquer les dégâts sur la cible
     const tgt = gameTokens.find(t => t.id === _combatTarget?.id);
-    if (tgt && tgt.hp_current != null) {
+    if (tgt && tgt.hp_current != null && !tgt.hp_hidden) {
       const oldHp = tgt.hp_current;
       const newHp = Math.max(0, oldHp - dmgTotal);
       tgt.hp_current = newHp;
@@ -1031,7 +1031,7 @@ function rollCombatAttack() {
         hp_current: newHp,
         hp_max: tgt.hp_max,
       });
-      html += `<br><span style="color:var(--text2);font-size:.78rem;">PV ${targetName}: ${oldHp} → <b>${newHp}</b></span>`;
+      html += `<br><span style="color:var(--text2);font-size:.78rem;">PV ${esc(targetName)}: ${oldHp} → <b>${newHp}</b></span>`;
       if (newHp === 0) html += ' ☠️';
       drawMap();
     }

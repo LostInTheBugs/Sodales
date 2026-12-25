@@ -392,7 +392,7 @@ let spellItems = [];
     setUser(user);
     document.getElementById('userName').textContent = user.username;
     const av = document.getElementById('userAvatar');
-    if (user.avatar_url) { av.innerHTML = `<img src="${user.avatar_url}" alt="${user.username}"/>`; }
+    if (user.avatar_url) { av.innerHTML = `<img src="${esc(user.avatar_url)}" alt="${esc(user.username)}"/>`; }
     else { av.textContent = user.username[0].toUpperCase(); }
     if (user.is_admin || user.tier === 'admin') {
       document.getElementById('adminLink').style.display = '';
@@ -435,7 +435,7 @@ async function loadCampaigns() {
     const camps = await API.campaigns.list();
     renderCampsList(camps);
   } catch (err) {
-    document.getElementById('campsList').innerHTML = `<div class="empty-camps">${err.message}</div>`;
+    document.getElementById('campsList').innerHTML = `<div class="empty-camps">${esc(err.message)}</div>`;
   }
 }
 
@@ -472,7 +472,7 @@ async function selectCampaign(id) {
     const camp = await API.campaigns.get(id);
     renderCampaignDetail(camp);
   } catch (err) {
-    document.getElementById('detailCol').innerHTML = `<div class="detail-empty"><div class="icon">⚠️</div><p>${err.message}</p></div>`;
+    document.getElementById('detailCol').innerHTML = `<div class="detail-empty"><div class="icon">⚠️</div><p>${esc(err.message)}</p></div>`;
   }
 }
 
@@ -507,7 +507,7 @@ function renderCampaignDetail(camp) {
         <div class="detail-system">${esc(camp.system)} · <span class="role-badge role-${camp.role}">${camp.role==='gm'?'👑 Maître du jeu':'⚔ Joueur'}</span></div>
         ${camp.description ? `<div class="detail-desc">${esc(camp.description)}</div>` : ''}
       </div>
-      ${isGM ? `<span style="font-family:monospace;font-size:.8rem;background:var(--surface2);border:1px solid var(--border);padding:.3rem .7rem;border-radius:6px;color:var(--text2);white-space:nowrap">Code : ${camp.invite_code}</span>` : ''}
+      ${isGM ? `<span style="font-family:monospace;font-size:.8rem;background:var(--surface2);border:1px solid var(--border);padding:.3rem .7rem;border-radius:6px;color:var(--text2);white-space:nowrap">Code : ${esc(camp.invite_code)}</span>` : ''}
     </div>
 
     <div class="section">
@@ -515,7 +515,7 @@ function renderCampaignDetail(camp) {
       <div class="members-row">
         ${camp.members.map(m => `
           <div class="member-chip">
-            <div class="member-av">${m.username[0].toUpperCase()}</div>
+            <div class="member-av">${esc(m.username[0].toUpperCase())}</div>
             <span>${esc(m.username)}</span>
             ${m.role==='gm' ? '<span class="gm-star">👑</span>' : ''}
           </div>`).join('')}
@@ -558,7 +558,7 @@ function renderCharCard(c, canEdit) {
   <div class="char-card">
     <div class="char-portrait">${portrait}<span style="${c.portrait_url?'display:none':''}display:flex;align-items:center;justify-content:center;width:100%;height:100%">🧙</span></div>
     <div class="char-card-name">${esc(c.name)}</div>
-    <div class="char-card-sub">${[c.race, c.class, c.level ? `Niv. ${c.level}` : ''].filter(Boolean).join(' · ')}</div>
+    <div class="char-card-sub">${esc([c.race, c.class, c.level ? `Niv. ${c.level}` : ''].filter(Boolean).join(' · '))}</div>
     <div class="char-card-stats">
       <span class="char-stat-pill">❤ ${c.hp_current}/${c.hp_max}</span>
       <span class="char-stat-pill">🛡 ${c.ac}</span>
@@ -1018,7 +1018,6 @@ function showSystemDesc() {
   }
 }
 
-function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 // ── Upload image générique ──────────────────────────────────────
 async function uploadImage(fileInput, urlFieldId, onDone) {

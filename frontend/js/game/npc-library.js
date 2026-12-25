@@ -207,7 +207,7 @@ function renderNpcGrid() {
           <span class="npc-card-cr">CR ${crLabel(n.cr)}</span>
         </div>
       </div>
-      <div class="npc-card-meta">${esc(n.type)}<br/>❤ ${n.hp} · 🛡 ${n.ac}</div>
+      <div class="npc-card-meta">${esc(n.type)}<br/>❤ ${esc(n.hp)} · 🛡 ${esc(n.ac)}</div>
     </div>`;
   }).join('');
 }
@@ -267,7 +267,6 @@ function doPlaceToken(e) {
 }
 
 // ── Utilitaires ───────────────────────────────────────────────
-function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 // ── Flash "C'est ton tour !" ───────────────────────────────────
 let _turnFlashTimer = null;

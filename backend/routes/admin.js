@@ -138,10 +138,13 @@ router.put('/users/:id/set-tier', async (req, res) => {
   const { tier } = req.body;
   const validTiers = ['player', 'creator', 'ai_gm', 'admin'];
   if (!validTiers.includes(tier)) return res.status(400).json({ error: 'Tier invalide' });
+  // Même règle que toggle-admin : on ne se retire pas ses propres droits.
+  if (req.params.id === req.user.id) return res.status(400).json({ error: 'Impossible de modifier son propre niveau' });
   try {
+    // is_admin suit toujours le tier : sinon un admin rétrogradé garde ses droits.
     const r = await db.query(
-      'UPDATE users SET tier = $1, token_version = COALESCE(token_version, 0) + 1 WHERE id = $2 RETURNING id, username, tier',
-      [tier, req.params.id]
+      'UPDATE users SET tier = $1, is_admin = $3, token_version = COALESCE(token_version, 0) + 1 WHERE id = $2 RETURNING id, username, is_admin, tier',
+      [tier, req.params.id, tier === 'admin']
     );
     if (!r.rows[0]) return res.status(404).json({ error: 'Utilisateur introuvable' });
     const io = req.app.get('io');

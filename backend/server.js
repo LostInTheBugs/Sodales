@@ -48,6 +48,11 @@ app.set('io', io);
 app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }));
 app.use(cors({ origin: CORS_ORIGIN }));
 app.use(express.json({ limit: '1mb' }));
+// Express 5 laisse req.body indéfini sans corps JSON ; les routes lisent un objet.
+app.use((req, res, next) => {
+  if (req.body === null || typeof req.body !== 'object' || Array.isArray(req.body)) req.body = {};
+  next();
+});
 
 // ── Health check ─────────────────────────────────────────────
 app.get('/rpg/api/health', (req, res) => res.json({ status: 'ok' }));
@@ -64,6 +69,17 @@ app.use('/rpg/api/macros',                   require('./routes/macros'));
 app.use('/rpg/api/campaigns/:id/handouts',   require('./routes/handouts'));
 app.use('/rpg/api/campaigns/:id/tables',     require('./routes/tables'));
 app.use('/rpg/api/stats',                    require('./routes/stats'));
+
+// ── Erreurs ──────────────────────────────────────────────────
+// Dernier filet : Express 5 y envoie aussi les erreurs des handlers async,
+// qui arrêtaient le processus avec Express 4.
+const CODES_PG_ENTREE = new Set(['22P02', '22001', '22003', '22007', '22021', '22P05', '23502']); // donnée client invalide
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const statut = err.status || err.statusCode || (CODES_PG_ENTREE.has(err.code) ? 400 : 500);
+  if (statut >= 500) console.error(`[HTTP] ${req.method} ${req.path} :`, err);
+  res.status(statut).json({ error: statut < 500 ? 'Requête invalide' : 'Erreur serveur' });
+});
 
 // ── Init DB ──────────────────────────────────────────────────
 async function initDB() {

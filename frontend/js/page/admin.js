@@ -52,7 +52,6 @@ let allCampaigns = [];
 // ══════════════════════════════════════════════════════════════
 // UTILS
 // ══════════════════════════════════════════════════════════════
-function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 function fmt(dateStr) {
   if (!dateStr) return '<span class="text-muted">—</span>';
@@ -404,7 +403,7 @@ async function loadActivity() {
     const loginsEl = document.getElementById('actLogins');
     loginsEl.innerHTML = (data.recent_logins || []).map(u =>
       `<div class="activity-item">
-        <div class="activity-avatar">${u.username.substring(0,2).toUpperCase()}</div>
+        <div class="activity-avatar">${esc(u.username.substring(0,2).toUpperCase())}</div>
         <div>
           <div>${esc(u.username)}</div>
           <div class="activity-meta">${fmt(u.last_login)}</div>
@@ -415,7 +414,7 @@ async function loadActivity() {
     const msgsEl = document.getElementById('actMessages');
     msgsEl.innerHTML = (data.recent_messages || []).map(m =>
       `<div class="activity-item">
-        <div class="activity-avatar">${m.username.substring(0,2).toUpperCase()}</div>
+        <div class="activity-avatar">${esc(m.username.substring(0,2).toUpperCase())}</div>
         <div>
           <div><strong>${esc(m.username)}</strong> <span class="text-sm text-muted">dans ${esc(m.campaign_name)}</span></div>
           <div class="activity-meta">${esc(m.content.substring(0,60))}${m.content.length>60?'…':''}</div>
@@ -453,7 +452,7 @@ async function loadInvitations() {
       const codeHtml = `<span style="font-family:monospace;background:var(--surface2);padding:.1rem .4rem;border-radius:4px;font-size:.75rem;color:var(--text2);letter-spacing:.08em;">${esc(u.invite_code)}</span>`;
       const row = `<div style="display:flex;align-items:center;gap:.6rem;padding:.4rem .6rem;border-radius:7px;margin-bottom:.2rem;${depth>0?'background:rgba(255,255,255,.02);':''}margin-left:${indent}px;">
         ${depth > 0 ? '<span style="color:var(--text2);font-size:.8rem;">└</span>' : ''}
-        <div style="width:30px;height:30px;border-radius:50%;background:var(--surface2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:600;flex-shrink:0;">${u.username.substring(0,2).toUpperCase()}</div>
+        <div style="width:30px;height:30px;border-radius:50%;background:var(--surface2);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:.75rem;font-weight:600;flex-shrink:0;">${esc(u.username.substring(0,2).toUpperCase())}</div>
         <div style="flex:1;min-width:0;">
           <span style="font-weight:500;">${esc(u.username)}</span>
           <span style="color:var(--text2);font-size:.75rem;margin-left:.4rem;">${esc(u.email)}</span>

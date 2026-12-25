@@ -8,7 +8,7 @@ const { generateToken } = require('../middleware/auth');
 // Le champ "website" est caché CSS — les bots le remplissent, les humains non
 function checkHoneypot(req, res, next) {
   const { website } = req.body;
-  if (website && website.trim() !== '') {
+  if (website && String(website).trim() !== '') {
     // Bot détecté : on répond comme si tout allait bien (ne pas alerter)
     console.warn(`[HONEYPOT] Bot détecté depuis ${req.ip} — champ piège rempli : "${website}"`);
     // Délai artificiel pour ralentir les bots
@@ -67,9 +67,9 @@ function getLockDuration(attempts) {
 router.post('/register', registerLimiter, checkHoneypot, async (req, res) => {
   const { username, email, password, invite_code } = req.body;
 
-  if (!username || !email || !password)
+  if (![username, email, password].every((v) => typeof v === 'string' && v))
     return res.status(400).json({ error: 'Champs requis manquants' });
-  if (!invite_code || invite_code.trim().length < 4)
+  if (typeof invite_code !== 'string' || invite_code.trim().length < 4)
     return res.status(400).json({ error: 'Code d\'invitation requis' });
   if (password.length < 8)
     return res.status(400).json({ error: 'Mot de passe trop court (min 8 caractères)' });
@@ -113,7 +113,7 @@ router.post('/register', registerLimiter, checkHoneypot, async (req, res) => {
 router.post('/login', loginLimiter, checkHoneypot, async (req, res) => {
   const { email, password } = req.body;
 
-  if (!email || !password)
+  if (![email, password].every((v) => typeof v === 'string' && v))
     return res.status(400).json({ error: 'Email et mot de passe requis' });
 
   try {

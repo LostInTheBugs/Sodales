@@ -2,6 +2,22 @@
 
 All notable changes to Sodales are documented in this file.
 
+## 2026.12.001 (2026-12-25)
+
+### Security
+- **Malformed input can no longer stop the server.** Express 4 and Socket.io do not catch errors from async handlers: a single bad request — including an unauthenticated one on `/auth/register` — ended the process. Now on Express 5 with a final error handler, every socket handler is wrapped, and authentication fields are type-checked.
+- **HTML injection closed.** A player could make the GM's browser run an application action without a click, through a dice roll name, a spell name or a portrait URL. `esc()` now has a single definition (`js/esc.js`), escapes quotes, and is applied to all user-supplied values; the action engine only accepts image fallbacks on `error` events; sanitised Markdown refuses `data-*` attributes; dice modifiers are always numbers.
+- **Tokens of another campaign** could be read by any GM who knew the map UUID. The map must now belong to the campaign.
+- **Demoting an admin with `set-tier`** left admin rights in place. `is_admin` now follows the tier; admins can no longer change their own tier.
+- **Players only receive what they may see**: the active map only, and NPC hit points according to the GM's setting (nothing, a percentage, or exact values), on tokens and in the combat tracker.
+- **`/uploads/`** was served by nginx without `nosniff` or CSP. Both are back, with a stricter CSP for user files.
+
+### Fixes
+- **Uploads above 1 MB were refused by nginx** (413). The limit is now 32 MB in the nginx configurations.
+
+### Upgrade notes
+- `nginx/default.conf` is generated at install time and is **not** updated by `update.sh`. Existing nginx installations must copy `client_max_body_size` and the `/uploads/` block from the template, then reload nginx. Apache installations need no change.
+
 ## 2026.09.023 (2026-09-22)
 
 ### External review follow-up — repository hygiene, DOMPurify, container hardening

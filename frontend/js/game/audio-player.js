@@ -829,13 +829,13 @@ function renderCustomTracks() {
   const label = document.getElementById('audioCustomLabel');
   label.style.display = customTracks.length ? '' : 'none';
   list.innerHTML = customTracks.map((t, idx) => {
-    const safeUrl = t.url.replace(/'/g, "\\'");
-    const safeName = t.name.replace(/'/g, "\\'");
+    const safeUrl = t.url;
+    const safeName = t.name;
     const gmBtns = myRole === 'gm' ? `
-      <button class="audio-track-add" data-act="queueFromEl" data-a='["$el"]' data-url="${safeUrl}" data-name="${safeName}" title="Ajouter à la file">＋</button>
+      <button class="audio-track-add" data-act="queueFromEl" data-a='["$el"]' data-url="${esc(safeUrl)}" data-name="${esc(safeName)}" title="Ajouter à la file">＋</button>
       <button class="audio-track-del" data-act="deleteCustomTrack" data-a='[${idx}, "$event"]' title="Supprimer">🗑</button>` : '';
     return `<div class="audio-track-row" data-id="${esc(t.url)}"
-      data-act="selectAudioTrackRow" data-url="${safeUrl}" data-name="${safeName}"
+      data-act="selectAudioTrackRow" data-url="${esc(safeUrl)}" data-name="${esc(safeName)}"
       data-act="renameCustomTrackGm" data-a='[${idx}]'>
       <span class="audio-track-icon">🎵</span>
       <span class="audio-track-name" title="Double-clic pour renommer">${esc(t.name)}</span>

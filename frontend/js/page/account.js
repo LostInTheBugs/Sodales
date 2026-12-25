@@ -27,7 +27,7 @@ function initUI(user) {
   // Header
   const av = document.getElementById('userAvatar');
   if (user.avatar_url) {
-    av.innerHTML = `<img src="${user.avatar_url}" alt="${user.username}"/>`;
+    av.innerHTML = `<img src="${esc(user.avatar_url)}" alt="${esc(user.username)}"/>`;
   } else {
     av.textContent = user.username[0].toUpperCase();
   }
@@ -86,7 +86,7 @@ function switchTab(name) {
 function previewAvatar(url) {
   const prev = document.getElementById('avatarPreview');
   if (url) {
-    prev.innerHTML = `<img src="${url}" alt="avatar" data-act="avatarFallback"/>`;
+    prev.innerHTML = `<img src="${esc(url)}" alt="avatar" data-act="avatarFallback"/>`;
   } else {
     prev.textContent = currentUser ? currentUser.username[0].toUpperCase() : '?';
   }
@@ -118,7 +118,7 @@ async function saveAvatar() {
     // Mettre à jour le header
     const av = document.getElementById('userAvatar');
     if (updated.avatar_url) {
-      av.innerHTML = `<img src="${updated.avatar_url}" alt="${updated.username}"/>`;
+      av.innerHTML = `<img src="${esc(updated.avatar_url)}" alt="${esc(updated.username)}"/>`;
     } else {
       av.textContent = updated.username[0].toUpperCase();
     }
@@ -225,14 +225,14 @@ function renderCampaignActions() {
     }
     const choice = campaignChoices[camp.id];
     const memberOptions = camp.members.map(m =>
-      `<option value="${m.id}" ${choice.transfer_to === m.id ? 'selected' : ''}>${m.username}</option>`
+      `<option value="${m.id}" ${choice.transfer_to === m.id ? 'selected' : ''}>${esc(m.username)}</option>`
     ).join('');
     const hasMembers = camp.members.length > 0;
 
     const card = document.createElement('div');
     card.className = 'camp-action-card';
     card.innerHTML = `
-      <div class="camp-action-name">🗺️ ${escHtml(camp.name)}</div>
+      <div class="camp-action-name">🗺️ ${esc(camp.name)}</div>
       <div class="camp-action-opts">
         <div class="camp-action-opt ${choice.action==='transfer' ? 'active' : ''}"
              data-act="setCampAction" data-a='["${camp.id}", "transfer"]' id="opt-t-${camp.id}">
@@ -319,8 +319,4 @@ function showAlert(id, msg, type = 'error') {
   el.className = `alert ${type}`;
   el.style.display = 'block';
   if (type === 'success') setTimeout(() => el.style.display = 'none', 4000);
-}
-
-function escHtml(str) {
-  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }

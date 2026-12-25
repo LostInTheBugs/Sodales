@@ -25,7 +25,7 @@ function showPortraitStatsTip(e) {
     const mod = isStandard ? Math.floor((val - 10) / 2) : Math.floor((val - base) / 10);
     const ms  = (mod >= 0 ? '+' : '') + mod;
     return `<div class="stat-box" data-act="quickStatRoll" data-a='["${s}", "${LABELS[i]}"]' title="Jet de ${LABELS[i]} (1d20${ms})">
-      <div class="stat-val">${val}</div>
+      <div class="stat-val">${esc(val)}</div>
       <div class="stat-mod-disp">${ms}</div>
       <div class="stat-lbl">${LABELS[i]}</div>
     </div>`;
@@ -40,7 +40,7 @@ function showPortraitStatsTip(e) {
       <span style="color:var(--text);font-weight:600;">${enc.carried} kg / ${enc.max} kg</span>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-top:.15rem;">
-      <span>Vitesse</span><span style="color:var(--text);">${speedVal} m</span>
+      <span>Vitesse</span><span style="color:var(--text);">${esc(speedVal)} m</span>
     </div>
     <div style="margin-top:.3rem;font-weight:600;color:${encColors[enc.status]}">${encLabels[enc.status]}</div>
     <div style="margin-top:.3rem;height:5px;background:var(--surface2);border-radius:3px;overflow:hidden;">
@@ -134,8 +134,8 @@ function renderCharSidebarStats() {
       const lvl  = typeof sp.level === 'number' ? sp.level : (parseInt(sp.level) || 0);
       const lvlLabel = lvl === 0 ? 'Cntrp' : `Niv.${lvl}`;
       spellsHtml += `<div class="sidebar-spell-row" data-idx="${i}">
-        <span class="sidebar-spell-lvl">${lvlLabel}</span>
-        <span class="sidebar-spell-name" title="${name}">${name}</span>
+        <span class="sidebar-spell-lvl">${esc(lvlLabel)}</span>
+        <span class="sidebar-spell-name" title="${esc(name)}">${esc(name)}</span>
       </div>`;
     });
     spellsHtml += `</div>`;
@@ -151,9 +151,9 @@ function renderCharSidebarStats() {
       const w = it.weight != null ? it.weight : (lookupItemWeight(it.name) ?? null);
       const wTxt = w != null ? `${w * (it.qty||1)} kg` : '';
       invHtml += `<div class="sidebar-inv-row" data-inv-idx="${i}">
-        <span class="sidebar-inv-qty">${it.qty||1}×</span>
+        <span class="sidebar-inv-qty">${esc(it.qty||1)}×</span>
         <span class="sidebar-inv-name">${esc(it.name)}</span>
-        ${wTxt ? `<span class="sidebar-inv-w">${wTxt}</span>` : ''}
+        ${wTxt ? `<span class="sidebar-inv-w">${esc(wTxt)}</span>` : ''}
       </div>`;
     });
     invHtml += `</div>`;
@@ -203,8 +203,8 @@ function showItemTip(it, e) {
   const totalW = w != null ? w * (it.qty || 1) : null;
   tip.innerHTML = `<div class="item-tip-name">${esc(it.name)}</div>
     <div class="item-tip-detail">
-      Quantité : ${it.qty || 1}
-      ${w != null ? `<br>Poids unitaire : ${w} kg` : ''}
+      Quantité : ${esc(it.qty || 1)}
+      ${w != null ? `<br>Poids unitaire : ${esc(w)} kg` : ''}
       ${totalW != null ? `<br>Poids total : <strong style="color:var(--accent)">${Math.round(totalW*10)/10} kg</strong>` : ''}
     </div>`;
   const x = Math.min(e.clientX + 12, window.innerWidth - 260);
@@ -333,9 +333,9 @@ function openUpcastModal(name, baseLevel, diceEntry, descEntry) {
     const btn = document.createElement('button');
     btn.className = 'upcast-slot-btn' + (lvl === baseLevel ? ' base-level' : '');
     btn.disabled  = available <= 0 && total > 0; // disable if no slots
-    btn.innerHTML = `<span class="upcast-slot-lvl">Niveau ${lvl}</span>
-      <span class="upcast-slot-dice">${diceDisplay || '— utilitaire —'}</span>
-      <span class="upcast-slot-avail">${total > 0 ? `${available}/${total}` : '∞'}</span>`;
+    btn.innerHTML = `<span class="upcast-slot-lvl">Niveau ${esc(lvl)}</span>
+      <span class="upcast-slot-dice">${esc(diceDisplay || '— utilitaire —')}</span>
+      <span class="upcast-slot-avail">${total > 0 ? `${esc(available)}/${esc(total)}` : '∞'}</span>`;
     btn.addEventListener('click', () => {
       closeUpcastModal();
       castSidebarSpell(name, baseLevel, lvl);
@@ -463,7 +463,7 @@ function showSpellInfoTip(name, level, e) {
   const classes   = entry ? entry[3].split('').map(c => SP_CLASS_NAMES[c] || c).join(', ') : '';
   const descEntry = typeof SPELLS_DESC !== 'undefined' ? SPELLS_DESC[name] : null;
   tip.innerHTML = `<div class="tip-name">${esc(name)}</div>
-    <div class="tip-lvl">${lvlLabel}${school ? ' · ' + school : ''}</div>
+    <div class="tip-lvl">${esc(lvlLabel)}${school ? ' · ' + school : ''}</div>
     ${classes ? `<div class="tip-classes">${classes}</div>` : ''}
     ${descEntry?.desc ? `<div class="tip-desc">${esc(descEntry.desc)}</div>` : ''}
     ${descEntry?.upcast ? `<div class="tip-upcast">⬆ ${esc(descEntry.upcast)}</div>` : ''}`;
@@ -499,7 +499,7 @@ function showSpellHoverTip(name, level, e) {
     }
     const lvlLabel = level === 0 ? 'Cantrip' : `Niveau ${level}`;
     tip.innerHTML = `<div class="tip-name">${esc(name)}</div>
-      <div class="tip-lvl">${lvlLabel}</div>
+      <div class="tip-lvl">${esc(lvlLabel)}</div>
       <div class="tip-desc">${esc(descEntry.desc)}</div>
       ${descEntry.upcast ? `<div class="tip-upcast">⬆ ${esc(descEntry.upcast)}</div>` : ''}`;
     const x = Math.min(e.clientX + 14, window.innerWidth - 310);

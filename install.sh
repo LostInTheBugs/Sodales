@@ -239,6 +239,7 @@ if ! $USE_BUNDLED_NGINX; then
   echo "        proxy_set_header   Connection \"upgrade\";"
   echo "        proxy_set_header   Host \$host;"
   echo "        proxy_read_timeout 3600;"
+  echo "        client_max_body_size 32m;"
   echo "    }"
   echo ""
   echo -e "  ${BOLD}apache${NC} — ajoutez dans votre vhost (mod_proxy_wstunnel requis) :"

@@ -80,7 +80,13 @@
     }
   }
 
+  // L'événement 'error' part tout seul, sans geste de l'utilisateur : seules les
+  // actions de repli d'image y sont admises. Sinon une balise <img> injectée
+  // suffirait à déclencher n'importe quelle action.
+  const ERROR_ACTIONS = new Set(['hideSelf', 'hideSelfShowNext', 'parentFallback', 'avatarFallback']);
+
   function run(el, ev) {
+    if (ev.type === 'error' && !ERROR_ACTIONS.has(el.getAttribute('data-act'))) return;
     if (el.hasAttribute('data-self') && ev.target !== el) return;
     const key = el.getAttribute('data-key');
     if (key && ev.key !== key) return;

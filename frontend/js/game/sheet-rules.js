@@ -55,8 +55,8 @@ function addItemRow(name='', qty=1, weight=null) {
   const autoW = weight !== null ? weight : (lookupItemWeight(name) ?? '');
   const wVal  = autoW !== '' ? autoW : '';
   div.innerHTML = `<span class="item-name"><input type="text" style="background:none;border:none;color:var(--text);width:100%;outline:none;" placeholder="Nom de l'objet" value="${esc(name)}" data-act="tryFillItemWeight" data-a='["$el"]'/></span>
-    <input type="number" class="item-qty" min="1" value="${qty}" title="Quantité"/>
-    <input type="number" class="item-weight-inp" min="0" step="0.5" value="${wVal}" placeholder="kg" title="Poids (kg)"/>
+    <input type="number" class="item-qty" min="1" value="${esc(qty)}" title="Quantité"/>
+    <input type="number" class="item-weight-inp" min="0" step="0.5" value="${esc(wVal)}" placeholder="kg" title="Poids (kg)"/>
     <span class="item-weight-unit">kg</span>
     <button class="item-del" data-act="removeParent" data-a='["$el"]'>🗑</button>`;
   list.appendChild(div);
@@ -77,7 +77,7 @@ function addAttackRow(name='', atk_bonus=0, dmg_formula='1d6', dmg_type='') {
   row.className = 'atk-row';
   row.innerHTML = `
     <input type="text"   placeholder="Épée longue"  value="${esc(String(name))}"       maxlength="40"/>
-    <input type="number" placeholder="+5"            value="${atk_bonus}"               step="1" min="-10" max="30"/>
+    <input type="number" placeholder="+5"            value="${esc(atk_bonus)}"               step="1" min="-10" max="30"/>
     <input type="text"   placeholder="1d8+3"         value="${esc(String(dmg_formula))}" maxlength="30"/>
     <input type="text"   placeholder="tranchant"     value="${esc(String(dmg_type))}"   maxlength="20"/>
     <button class="atk-row-del" data-act="removeClosest" data-a='[".atk-row"]'>✕</button>`;
@@ -100,7 +100,7 @@ function addCapRow(name='', level='', desc='') {
   row.className = 'cap-row';
   row.innerHTML = `
     <input type="text" placeholder="Nom de la capacité" value="${esc(String(name))}" maxlength="80" style="grid-column:1/3"/>
-    <input type="number" placeholder="Niv" value="${level}" min="1" max="20" title="Niveau requis" style=""/>
+    <input type="number" placeholder="Niv" value="${esc(level)}" min="1" max="20" title="Niveau requis" style=""/>
     <button class="cap-del-btn" data-act="removeClosest" data-a='[".cap-row"]' title="Supprimer">🗑</button>
     <textarea placeholder="Description brève…" style="grid-column:1/-1">${esc(String(desc))}</textarea>`;
   list.appendChild(row);
@@ -111,7 +111,7 @@ function addSpellRow(name='', level=0) {
   const div = document.createElement('div');
   div.className = 'item-row';
   div.innerHTML = `<span class="item-name"><input type="text" style="background:none;border:none;color:var(--text);width:100%;outline:none;" placeholder="Nom du sort" value="${esc(name)}"/></span>
-    <input type="number" class="item-qty" min="0" max="9" value="${level}" title="Niveau du sort"/>
+    <input type="number" class="item-qty" min="0" max="9" value="${esc(level)}" title="Niveau du sort"/>
     <button class="item-del" data-act="removeParent" data-a='["$el"]'>🗑</button>`;
   list.appendChild(div);
 }

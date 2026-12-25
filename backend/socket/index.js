@@ -1,5 +1,8 @@
 const jwt = require('jsonwebtoken');
 const db = require('../db');
+const {
+  DEFAULT_HP_DISPLAY, hpDisplayStates, getHpDisplay, masquerPv, tokenPourJoueur, combatPourJoueur,
+} = require('./hp-display');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || JWT_SECRET === 'change-me-in-production') {
@@ -29,10 +32,6 @@ const weatherStates = new Map();
 // nightModeStates: campaignId → bool
 const nightModeStates = new Map();
 
-// hpDisplayStates: campaignId → { pc_mode, npc_mode, threshold_high, threshold_low }
-// pc_mode / npc_mode : 'none' | 'bar' | 'exact'
-const hpDisplayStates = new Map();
-
 // ── Helper d'autorisation : scope les handlers à la campagne rejointe ──
 // Ignore le campaign_id fourni par le client et utilise socket.campaignId.
 // Option gmOnly : refuse si le socket n'est pas MJ de cette campagne.
@@ -47,7 +46,41 @@ function scoped(handler, { gmOnly = false } = {}) {
   };
 }
 
+const estObjet = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Enveloppe socket.on : le contenu des messages vient du client et peut être
+ * n'importe quoi. Socket.io n'attrape pas les erreurs des handlers — une seule
+ * exception (ou promesse rejetée) arrêterait le processus pour tout le monde.
+ *   - un message qui n'est pas un objet est remplacé par {} ;
+ *   - toute erreur est journalisée et reste limitée à ce message.
+ */
+function securiserHandlers(socket) {
+  const on = socket.on.bind(socket);
+  socket.on = (event, handler) => on(event, async function (payload, ...rest) {
+    try {
+      const arg = event === 'disconnect' || estObjet(payload) ? payload : {};
+      await handler.call(this, arg, ...rest);
+    } catch (err) {
+      console.error(`[WS] ${event} — message rejeté :`, err.message);
+    }
+  });
+}
+
 module.exports = function setupSocket(io) {
+
+  /** Envoie à chaque membre la version qui correspond à son rôle. */
+  async function emitParRole(campaignId, event, pourMj, pourJoueur) {
+    for (const dest of await io.in(campaignId).fetchSockets()) {
+      dest.emit(event, dest.data?.role === 'gm' ? pourMj : pourJoueur);
+    }
+  }
+
+  /** État du combat : les PV des PNJ suivent le réglage du MJ. */
+  async function emitCombat(campaignId, state) {
+    const { npc_mode } = await getHpDisplay(campaignId);
+    await emitParRole(campaignId, 'combat_state', state, combatPourJoueur(state, npc_mode));
+  }
 
   /**
    * Émission liée à un jeton, filtrée selon sa visibilité : un jeton invisible
@@ -61,15 +94,18 @@ module.exports = function setupSocket(io) {
    * @param {object} payload
    * @param {{excludeSender?: import('socket.io').Socket}} [opts] exclure l'émetteur
    *        (équivalent de l'ancien socket.to(room), l'émetteur a déjà l'état local)
+   *        ou pourJoueur : contenu à envoyer aux joueurs à la place de payload
    */
   async function emitToken(campaignId, token, event, payload, opts = {}) {
-    const { excludeSender = null } = opts;
+    const { excludeSender = null, pourJoueur = null } = opts;
     if (token && token.visible === false) {
       for (const dest of await io.in(campaignId).fetchSockets()) {
         if (excludeSender && dest.id === excludeSender.id) continue;
         // data.role (et non role) : un adaptateur multi-nœuds ne transmet que socket.data
         if (dest.data?.role === 'gm') dest.emit(event, payload);
       }
+    } else if (pourJoueur) {
+      await emitParRole(campaignId, event, payload, pourJoueur);
     } else if (excludeSender) {
       excludeSender.to(campaignId).emit(event, payload);
     } else {
@@ -97,6 +133,7 @@ module.exports = function setupSocket(io) {
   });
 
   io.on('connection', (socket) => {
+    securiserHandlers(socket);
     console.log(`[WS] Connecté : ${socket.user.username} (${socket.id})`);
 
     // ── Rejoindre une campagne ─────────────────────────────
@@ -139,6 +176,10 @@ module.exports = function setupSocket(io) {
             [map.rows[0].id, socket.data?.role]
           );
           tokens = t.rows;
+          if (socket.data?.role !== 'gm') {
+            const { npc_mode } = await getHpDisplay(campaign_id);
+            tokens = tokens.map((tok) => tokenPourJoueur(tok, npc_mode));
+          }
         }
 
         socket.emit('campaign_state', {
@@ -149,7 +190,11 @@ module.exports = function setupSocket(io) {
 
         // Envoyer l'état du combat actif si existant
         const existingCombat = combatStates.get(campaign_id);
-        if (existingCombat) socket.emit('combat_state', existingCombat);
+        if (existingCombat) {
+          socket.emit('combat_state', socket.data?.role === 'gm'
+            ? existingCombat
+            : combatPourJoueur(existingCombat, (await getHpDisplay(campaign_id)).npc_mode));
+        }
 
         // Envoyer l'état audio actif si existant
         const existingAudio = audioStates.get(campaign_id);
@@ -194,7 +239,8 @@ module.exports = function setupSocket(io) {
         // Envoyer les réglages d'affichage des PV
         const hpState = hpDisplayStates.get(campaign_id)
           || dbSetting.hp_display
-          || { pc_mode:'bar', npc_mode:'none', threshold_high:70, threshold_low:30 };
+          || DEFAULT_HP_DISPLAY;
+        hpDisplayStates.set(campaign_id, hpState); // évite une lecture en base à chaque diffusion
         socket.emit('hp_display_state', hpState);
 
         // Envoyer la liste des utilisateurs déjà connectés au nouveau venu
@@ -278,7 +324,9 @@ module.exports = function setupSocket(io) {
     // ── Lancer de dés ─────────────────────────────────────
     socket.on('dice_roll', scoped(async ({ campaign_id, dice, character_name, modifier, macro_name, label }) => {
       try {
-        const result = rollDice(dice, modifier || 0);
+        if (typeof dice !== 'string') return;
+        modifier = Math.trunc(Number(modifier)) || 0; // jamais de texte : il serait diffusé tel quel
+        const result = rollDice(dice, modifier);
         if (result.invalid) return; // expression invalide ou hors limites — ignorée
         const displayLabel = label || macro_name || null;
         const roll_data = { dice, modifier: modifier || 0, rolls: result.rolls, total: result.total, macro_name: macro_name || null, label: displayLabel };
@@ -357,7 +405,7 @@ module.exports = function setupSocket(io) {
         );
         const token = r.rows[0];
         if (character_id) {
-          const c = await db.query('SELECT name, portrait_url, user_id, vision_radius, vision_angle FROM characters WHERE id = $1', [character_id]);
+          const c = await db.query('SELECT name, portrait_url, user_id, vision_radius, vision_angle FROM characters WHERE id = $1 AND campaign_id = $2', [character_id, cid]);
           if (c.rows[0]) {
             token.char_name    = c.rows[0].name;
             token.char_portrait = c.rows[0].portrait_url;
@@ -367,7 +415,8 @@ module.exports = function setupSocket(io) {
           }
         }
         // Jeton invisible (visible:false) : diffusion réservée aux MJ (emitToken)
-        await emitToken(campaign_id, token, 'token_created', token);
+        const { npc_mode } = await getHpDisplay(cid);
+        await emitToken(cid, token, 'token_created', token, { pourJoueur: tokenPourJoueur(token, npc_mode) });
       } catch (err) {
         console.error('[WS] token_create error:', err);
       }
@@ -406,12 +455,10 @@ module.exports = function setupSocket(io) {
            FROM tokens t LEFT JOIN characters c ON c.id = t.character_id
            WHERE t.map_id = $1`, [map_id]
         );
-        const mapChanged = { map: map.rows[0], tokens: tokens.rows };
-        for (const dest of await io.in(campaign_id).fetchSockets()) {
-          dest.emit('map_changed', dest.data?.role === 'gm'
-            ? mapChanged
-            : { map: mapChanged.map, tokens: mapChanged.tokens.filter((t) => t.visible) });
-        }
+        const { npc_mode } = await getHpDisplay(cid);
+        await emitParRole(cid, 'map_changed',
+          { map: map.rows[0], tokens: tokens.rows },
+          { map: map.rows[0], tokens: tokens.rows.filter((t) => t.visible).map((t) => tokenPourJoueur(t, npc_mode)) });
       } catch (err) {
         console.error('[WS] map_change error:', err);
       }
@@ -444,7 +491,7 @@ module.exports = function setupSocket(io) {
     }, { gmOnly: true }));
 
     // ── AFFICHAGE PV ─────────────────────────────────────────
-    socket.on('hp_display_update', scoped(({ campaign_id, pc_mode, npc_mode, threshold_high, threshold_low }) => {
+    socket.on('hp_display_update', scoped(async ({ campaign_id, pc_mode, npc_mode, threshold_high, threshold_low }, cid) => {
       const state = {
         pc_mode:         ['none','bar','exact'].includes(pc_mode)  ? pc_mode  : 'bar',
         npc_mode:        ['none','bar','exact'].includes(npc_mode) ? npc_mode : 'none',
@@ -453,6 +500,19 @@ module.exports = function setupSocket(io) {
       };
       hpDisplayStates.set(campaign_id, state);
       io.to(campaign_id).emit('hp_display_state', state);
+      // Les PV des PNJ sont masqués à l'envoi : un nouveau réglage doit donc
+      // renvoyer aux joueurs les valeurs qu'ils ont désormais le droit de voir.
+      const toks = await db.query(
+        `SELECT t.id, t.hp_current, COALESCE(t.hp_max, c.hp_max) AS hp_max, c.user_id AS char_user_id
+         FROM tokens t JOIN maps m ON m.id = t.map_id LEFT JOIN characters c ON c.id = t.character_id
+         WHERE m.campaign_id = $1 AND m.is_active = TRUE AND t.visible = TRUE`, [cid]);
+      const joueurs = (await io.in(cid).fetchSockets()).filter((dest) => dest.data?.role !== 'gm');
+      for (const t of toks.rows.filter((t) => !t.char_user_id)) {
+        const pv = { token_id: t.id, ...masquerPv(t.hp_current, t.hp_max, state.npc_mode) };
+        joueurs.forEach((dest) => dest.emit('token_hp_updated', pv));
+      }
+      const combat = combatStates.get(cid);
+      if (combat) await emitCombat(cid, combat);
     }, { gmOnly: true }));
 
     // ── MÉTÉO / AMBIANCE ──────────────────────────────────────
@@ -647,19 +707,31 @@ module.exports = function setupSocket(io) {
     socket.on('token_hp', scoped(async ({ campaign_id, token_id, hp_current }, cid) => {
       try {
         const hp = await db.query(
-          'UPDATE tokens SET hp_current=$1 FROM maps WHERE tokens.id=$2 AND tokens.map_id = maps.id AND maps.campaign_id = $3 RETURNING tokens.visible',
+          `UPDATE tokens SET hp_current=$1 FROM maps
+           WHERE tokens.id=$2 AND tokens.map_id = maps.id AND maps.campaign_id = $3
+           RETURNING tokens.visible, tokens.hp_current, tokens.hp_max,
+             (SELECT c.user_id FROM characters c WHERE c.id = tokens.character_id) AS char_user_id,
+             (SELECT c.hp_max  FROM characters c WHERE c.id = tokens.character_id) AS char_hp_max`,
           [hp_current, token_id, cid]);
         if (!hp.rows[0]) return;
-        await emitToken(campaign_id, hp.rows[0], 'token_hp_updated', { token_id, hp_current });
+        const tok = hp.rows[0];
+        const pourMj = { token_id, hp_current: tok.hp_current };
+        const { npc_mode } = await getHpDisplay(cid);
+        await emitToken(cid, tok, 'token_hp_updated', pourMj, {
+          pourJoueur: tok.char_user_id
+            ? pourMj
+            : { token_id, ...masquerPv(tok.hp_current, tok.hp_max ?? tok.char_hp_max, npc_mode) },
+        });
       } catch (err) { console.error('[WS] token_hp error:', err); }
     }, { gmOnly: true }));
 
     // ── COMBAT : Démarrer (MJ envoie uniquement les ennemis) ──
     socket.on('combat_start', scoped(async ({ campaign_id, combatants }) => {
-      const sorted = [...combatants].sort((a, b) => b.initiative - a.initiative);
+      if (!Array.isArray(combatants)) return;
+      const sorted = combatants.filter(estObjet).sort((a, b) => b.initiative - a.initiative);
       const state = { combatants: sorted, current_turn: 0, round: 1 };
       combatStates.set(campaign_id, state);
-      io.to(campaign_id).emit('combat_state', state);
+      await emitCombat(campaign_id, state);
 
       // Récupérer les personnages de la campagne pour savoir qui doit lancer son initiative
       try {
@@ -679,14 +751,15 @@ module.exports = function setupSocket(io) {
     }, { gmOnly: true }));
 
     // ── COMBAT : Joueur soumet son initiative ─────────────
-    socket.on('combat_roll_initiative', scoped(({ campaign_id, combatant }) => {
+    socket.on('combat_roll_initiative', scoped(async ({ campaign_id, combatant }) => {
+      if (!estObjet(combatant)) return;
       const state = combatStates.get(campaign_id);
       if (!state) return;
       // Vérifier que ce perso n'est pas déjà dans la liste
       if (state.combatants.find(c => c.char_id === combatant.char_id)) return;
       state.combatants.push(combatant);
       state.combatants.sort((a, b) => b.initiative - a.initiative);
-      io.to(campaign_id).emit('combat_state', state);
+      await emitCombat(campaign_id, state);
       io.to(campaign_id).emit('message_received', {
         type: 'system',
         content: `🎲 ${combatant.name} — Initiative : ${combatant.initiative}`,
@@ -695,9 +768,9 @@ module.exports = function setupSocket(io) {
     }));
 
     // ── COMBAT : Tour suivant ─────────────────────────────
-    socket.on('combat_next', scoped(({ campaign_id }) => {
+    socket.on('combat_next', scoped(async ({ campaign_id }) => {
       const state = combatStates.get(campaign_id);
-      if (!state) return;
+      if (!state?.combatants.length) return;
       state.current_turn++;
       if (state.current_turn >= state.combatants.length) {
         state.current_turn = 0;
@@ -707,22 +780,22 @@ module.exports = function setupSocket(io) {
         });
       }
       const cur = state.combatants[state.current_turn];
-      io.to(campaign_id).emit('combat_state', state);
+      await emitCombat(campaign_id, state);
       io.to(campaign_id).emit('message_received', {
         type: 'system', content: `▶ Tour de ${cur.name}`, created_at: new Date()
       });
     }, { gmOnly: true }));
 
     // ── COMBAT : Tour précédent ───────────────────────────
-    socket.on('combat_prev', scoped(({ campaign_id }) => {
+    socket.on('combat_prev', scoped(async ({ campaign_id }) => {
       const state = combatStates.get(campaign_id);
-      if (!state) return;
+      if (!state?.combatants.length) return;
       state.current_turn--;
       if (state.current_turn < 0) {
         state.current_turn = state.combatants.length - 1;
         state.round = Math.max(1, state.round - 1);
       }
-      io.to(campaign_id).emit('combat_state', state);
+      await emitCombat(campaign_id, state);
     }, { gmOnly: true }));
 
     // ── COMBAT : Mise à jour HP ───────────────────────────
@@ -743,7 +816,7 @@ module.exports = function setupSocket(io) {
         } catch { return; }
       }
       c.hp = Math.max(0, Math.min(c.hp_max, hp));
-      io.to(campaign_id).emit('combat_state', state);
+      await emitCombat(campaign_id, state);
       // Sync DB si c'est un vrai personnage
       if (c?.char_id) {
         db.query('UPDATE characters SET hp_current = $1 WHERE id = $2 AND campaign_id = $3', [c.hp, c.char_id, cid]).catch(() => {});
@@ -751,16 +824,17 @@ module.exports = function setupSocket(io) {
     }));
 
     // ── COMBAT : Ajouter un combattant (mid-fight) ────────
-    socket.on('combat_add', scoped(({ campaign_id, combatant }) => {
+    socket.on('combat_add', scoped(async ({ campaign_id, combatant }) => {
+      if (!estObjet(combatant)) return;
       const state = combatStates.get(campaign_id);
       if (!state) return;
       state.combatants.push(combatant);
       state.combatants.sort((a, b) => b.initiative - a.initiative);
-      io.to(campaign_id).emit('combat_state', state);
+      await emitCombat(campaign_id, state);
     }, { gmOnly: true }));
 
     // ── COMBAT : Retirer un combattant ────────────────────
-    socket.on('combat_remove', scoped(({ campaign_id, combatant_id }) => {
+    socket.on('combat_remove', scoped(async ({ campaign_id, combatant_id }) => {
       const state = combatStates.get(campaign_id);
       if (!state) return;
       const idx = state.combatants.findIndex(c => c.id === combatant_id);
@@ -768,7 +842,7 @@ module.exports = function setupSocket(io) {
         state.combatants.splice(idx, 1);
         if (state.current_turn >= state.combatants.length) state.current_turn = 0;
       }
-      io.to(campaign_id).emit('combat_state', state);
+      await emitCombat(campaign_id, state);
     }, { gmOnly: true }));
 
     // ── COMBAT : Terminer ─────────────────────────────────

@@ -7,7 +7,7 @@ function lvlupToast(msg, type = 'info') {
   const t = document.createElement('div');
   t.className = `lvlup-toast ${type}`;
   const icon = type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️';
-  t.innerHTML = `<span>${icon}</span><span>${msg}</span>`;
+  t.innerHTML = `<span>${icon}</span><span>${esc(msg)}</span>`;
   document.body.appendChild(t);
   setTimeout(() => t.remove(), 4500);
 }
@@ -127,9 +127,9 @@ function populateMCSSpells(char) {
     const usedVal = (spells.slots_used||{})[lvl] || 0;
     return `<div class="slot-box"><label>Niv ${lvl}</label>
       <div class="slot-box-inputs">
-        <input type="number" min="0" max="${maxVal}" value="${usedVal}" data-slot-used="${lvl}" data-act="onSlotChange" data-a='["$el", ${lvl}, "used"]'/>
+        <input type="number" min="0" max="${esc(maxVal)}" value="${esc(usedVal)}" data-slot-used="${lvl}" data-act="onSlotChange" data-a='["$el", ${lvl}, "used"]'/>
         <span>/</span>
-        <input type="number" min="0" max="9" value="${maxVal}" data-slot-max="${lvl}" data-act="onSlotChange" data-a='["$el", ${lvl}, "max"]'/>
+        <input type="number" min="0" max="9" value="${esc(maxVal)}" data-slot-max="${lvl}" data-act="onSlotChange" data-a='["$el", ${lvl}, "max"]'/>
       </div></div>`;
   }).join('');
 }

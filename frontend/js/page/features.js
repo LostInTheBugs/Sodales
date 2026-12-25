@@ -6,7 +6,7 @@
     const user = await API.auth.me();
     setUser(user);
     const av = document.getElementById('userAvatar');
-    if (user.avatar_url) av.innerHTML = `<img src="${user.avatar_url}" alt="${user.username}"/>`;
+    if (user.avatar_url) av.innerHTML = `<img src="${esc(user.avatar_url)}" alt="${esc(user.username)}"/>`;
     else av.textContent = user.username[0].toUpperCase();
     document.getElementById('userName').textContent = user.username;
     if (user.is_admin) {

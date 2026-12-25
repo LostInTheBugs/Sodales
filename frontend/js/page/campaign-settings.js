@@ -22,7 +22,6 @@ async function apiFetch(path, opts = {}) {
 }
 
 // ── Helpers ───────────────────────────────────────────────────
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function userColor(u) {
   const hues=[210,160,280,30,340,0,120,50,240,195];
   let h=0; for(const c of String(u)) h=(h*31+c.charCodeAt(0))&0xffff;
@@ -158,8 +157,8 @@ function render() {
       <div class="fg">
         <label>Seuils de couleur</label>
         <div class="threshold-row">
-          <div class="threshold-item">🟢 Vert ≥ <input type="number" id="thr-high" value="${hp.threshold_high}" min="1" max="99" data-act="updateBarPreview"/> %</div>
-          <div class="threshold-item">🔴 Rouge ≤ <input type="number" id="thr-low" value="${hp.threshold_low}" min="1" max="99" data-act="updateBarPreview"/> %</div>
+          <div class="threshold-item">🟢 Vert ≥ <input type="number" id="thr-high" value="${esc(hp.threshold_high)}" min="1" max="99" data-act="updateBarPreview"/> %</div>
+          <div class="threshold-item">🔴 Rouge ≤ <input type="number" id="thr-low" value="${esc(hp.threshold_low)}" min="1" max="99" data-act="updateBarPreview"/> %</div>
         </div>
         <div class="bar-preview">
           <span style="font-size:.72rem;color:var(--text2);white-space:nowrap;">Aperçu :</span>
@@ -167,7 +166,7 @@ function render() {
           <div class="bar-seg" id="bar-orange" style="background:#fb923c;"></div>
           <div class="bar-seg" id="bar-red" style="background:#ef4444;"></div>
         </div>
-        <div class="hint" id="bar-hint">Au dessus de ${hp.threshold_high}% = vert · Entre ${hp.threshold_low}% et ${hp.threshold_high}% = orange · En dessous de ${hp.threshold_low}% = rouge</div>
+        <div class="hint" id="bar-hint">Au dessus de ${esc(hp.threshold_high)}% = vert · Entre ${esc(hp.threshold_low)}% et ${esc(hp.threshold_high)}% = orange · En dessous de ${esc(hp.threshold_low)}% = rouge</div>
       </div>
     </div>
   </div>
@@ -178,7 +177,7 @@ function render() {
     <div class="members-grid">
       ${(campaign.members||[]).map(m => `
         <div class="member-row">
-          <div class="member-avatar" style="background:${userColor(m.username)}">${m.username[0].toUpperCase()}</div>
+          <div class="member-avatar" style="background:${userColor(m.username)}">${esc(m.username[0].toUpperCase())}</div>
           <span class="member-name">${esc(m.username)}</span>
           <span class="member-role ${m.role==='gm'?'role-gm':'role-player'}">${m.role==='gm'?'👑 MJ':'⚔ Joueur'}</span>
         </div>`).join('')}

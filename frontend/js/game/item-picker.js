@@ -88,7 +88,7 @@ function filterItems() {
     div.className = 'ip-item';
     div.innerHTML = `
       <span class="ip-item-rar" style="color:${color};background:${color}22;">${rarLbl}</span>
-      <span class="ip-item-name">${name}</span>
+      <span class="ip-item-name">${esc(name)}</span>
       <span class="ip-item-type">${typLbl}</span>
       ${w != null ? `<span class="ip-item-weight">${w} kg</span>` : ''}`;
     div.addEventListener('click', () => selectItem(name, rar, typ, w));

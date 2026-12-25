@@ -4,6 +4,7 @@ const rateLimit = require('express-rate-limit');
 const db = require('../db');
 const { authMiddleware } = require('../middleware/auth');
 const { v4: uuidv4 } = require('uuid');
+const { DEFAULT_HP_DISPLAY, hpDisplayStates } = require('../socket/hp-display');
 
 // Code d'invitation : entropie cryptographique (8 caractères hexa), pas de Math.random
 function genCode() {
@@ -126,7 +127,10 @@ router.get('/:id', authMiddleware, async (req, res) => {
          WHERE cm.campaign_id = $1`, [req.params.id]
       ),
       db.query('SELECT * FROM characters WHERE campaign_id = $1 ORDER BY name', [req.params.id]),
-      db.query('SELECT * FROM maps WHERE campaign_id = $1 ORDER BY is_active DESC, name', [req.params.id]),
+      // joueurs : carte active seulement (voir routes/maps.js)
+      db.query(
+        `SELECT * FROM maps WHERE campaign_id = $1 AND (is_active = TRUE OR $2 = 'gm')
+         ORDER BY is_active DESC, name`, [req.params.id, member.rows[0].role]),
     ]);
 
     res.json({
@@ -172,6 +176,8 @@ router.put('/:id', authMiddleware, async (req, res) => {
       `UPDATE campaigns SET ${updates.join(', ')} WHERE id = $${i} RETURNING *`,
       values
     );
+    // L'état en mémoire prime côté sockets : le garder aligné sur la base.
+    if (settings?.hp_display) hpDisplayStates.set(req.params.id, { ...DEFAULT_HP_DISPLAY, ...settings.hp_display });
     res.json(r.rows[0]);
   } catch (err) {
     console.error(err);

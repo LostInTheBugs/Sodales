@@ -52,8 +52,8 @@ function addChatMessage(msg) {
     const macroLabel = rd.macro_name ? `<span style="font-size:.72rem;color:var(--text2);margin-left:.3rem;">[${esc(rd.macro_name)}]</span>` : '';
     html = `<div class="msg msg-roll">
       <div class="msg-name">${esc(msg.character_name || msg.username)}${macroLabel}<span class="msg-time">${time}</span></div>
-      <div>🎲 ${esc(rd.dice || '')}${rd.modifier ? (rd.modifier>0?`+${rd.modifier}`:rd.modifier) : ''} = <span class="total">${rd.total || '?'}</span></div>
-      <div class="roll-details">Dés : [${(rd.rolls||[]).join(', ')}]${rd.modifier ? ` + ${rd.modifier}` : ''}</div>
+      <div>🎲 ${esc(rd.dice || '')}${rd.modifier ? (rd.modifier>0?`+${esc(rd.modifier)}`:esc(rd.modifier)) : ''} = <span class="total">${esc(rd.total || '?')}</span></div>
+      <div class="roll-details">Dés : [${esc((rd.rolls||[]).join(', '))}]${rd.modifier ? ` + ${esc(rd.modifier)}` : ''}</div>
     </div>`;
   } else {
     const rendered = esc(msg.content).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<em>$1</em>');
@@ -436,7 +436,7 @@ function showHandoutView(h) {
     ? `<img src="${esc(h.image_url)}" class="journal-view-image" alt="">`
     : '';
   const textHtml = h.content
-    ? `<div class="journal-view-text">${(window.marked && window.DOMPurify ? DOMPurify.sanitize(marked.parse(h.content)) : esc(h.content).replace(/\n/g,'<br>'))}</div>`
+    ? `<div class="journal-view-text">${(window.marked && window.DOMPurify ? DOMPurify.sanitize(marked.parse(h.content), { ALLOW_DATA_ATTR: false }) : esc(h.content).replace(/\n/g,'<br>'))}</div>`
     : '';
   const gmActions = myRole === 'gm' ? `
     <div class="journal-actions">
@@ -523,7 +523,7 @@ function switchMdTab(tab) {
   if (!editPanel) return;
   if (tab === 'preview') {
     const content = document.getElementById('heContent')?.value || '';
-    previewPanel.innerHTML = (window.marked && window.DOMPurify) ? DOMPurify.sanitize(marked.parse(content)) : esc(content).replace(/\n/g,'<br>');
+    previewPanel.innerHTML = (window.marked && window.DOMPurify) ? DOMPurify.sanitize(marked.parse(content), { ALLOW_DATA_ATTR: false }) : esc(content).replace(/\n/g,'<br>');
     editPanel.style.display    = 'none';
     previewPanel.style.display = '';
     toolbar.style.display      = 'none';
@@ -741,7 +741,7 @@ function renderMacroList() {
   }
   c.innerHTML = userMacros.slice().sort((a,b)=>a.position-b.position).map(m => `
     <div class="macro-list-item">
-      <div class="macro-swatch" style="background:${m.color}"></div>
+      <div class="macro-swatch" style="background:${esc(m.color)}"></div>
       <span class="macro-item-name">${esc(m.name)}</span>
       <span class="macro-item-formula">${esc(m.formula)}</span>
       <button class="macro-del" data-act="deleteMacro" data-a='["${m.id}"]' title="Supprimer">✕</button>

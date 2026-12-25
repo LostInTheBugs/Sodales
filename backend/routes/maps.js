@@ -1,6 +1,7 @@
 const router = require('express').Router({ mergeParams: true });
 const db = require('../db');
 const { authMiddleware } = require('../middleware/auth');
+const { getHpDisplay, tokenPourJoueur } = require('../socket/hp-display');
 
 async function checkMember(campaignId, userId) {
   const r = await db.query(
@@ -16,8 +17,11 @@ router.get('/', authMiddleware, async (req, res) => {
   if (!m) return res.status(403).json({ error: 'Accès refusé' });
   try {
     const maps = await db.query(
-      'SELECT * FROM maps WHERE campaign_id = $1 ORDER BY is_active DESC, name',
-      [req.params.id]
+      // Un joueur ne voit que la carte active : le nom et le fond des autres
+      // cartes dévoileraient la suite de la partie.
+      `SELECT * FROM maps WHERE campaign_id = $1 AND (is_active = TRUE OR $2 = 'gm')
+       ORDER BY is_active DESC, name`,
+      [req.params.id, m.role]
     );
     res.json(maps.rows);
   } catch (err) {
@@ -37,12 +41,15 @@ router.get('/:mapId/tokens', authMiddleware, async (req, res) => {
               c.vision_angle AS char_vision_angle,
               COALESCE(t.hp_max, c.hp_max) AS hp_max
        FROM tokens t
+       JOIN maps mp ON mp.id = t.map_id AND mp.campaign_id = $3
        LEFT JOIN characters c ON c.id = t.character_id
-       WHERE t.map_id = $1 AND (t.visible = TRUE OR $2 = 'gm')
+       WHERE t.map_id = $1 AND ((t.visible = TRUE AND mp.is_active = TRUE) OR $2 = 'gm')
        ORDER BY t.created_at`,
-      [req.params.mapId, m.role]
+      [req.params.mapId, m.role, req.params.id]
     );
-    res.json(tokens.rows);
+    if (m.role === 'gm') return res.json(tokens.rows);
+    const { npc_mode } = await getHpDisplay(req.params.id);
+    res.json(tokens.rows.map((t) => tokenPourJoueur(t, npc_mode)));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Erreur serveur' });

@@ -39,11 +39,11 @@ function addEnemyRow(name='', ini=10, hp=10, color='') {
   div.className = 'enemy-row';
   div.dataset.id = id;
   div.innerHTML = `
-    <input type="color" value="${c}" style="width:22px;height:22px;border:none;border-radius:50%;cursor:pointer;padding:0;flex-shrink:0;"/>
+    <input type="color" value="${esc(c)}" style="width:22px;height:22px;border:none;border-radius:50%;cursor:pointer;padding:0;flex-shrink:0;"/>
     <input type="text" placeholder="Gobelin A" value="${esc(name)}" style="flex:1;background:none;border:none;color:var(--text);font-size:.82rem;outline:none;"/>
-    <input type="number" class="ini-val" value="${ini}" min="1" max="40" title="Initiative" style="width:38px;"/>
+    <input type="number" class="ini-val" value="${esc(ini)}" min="1" max="40" title="Initiative" style="width:38px;"/>
     <span style="font-size:.7rem;color:var(--text2);">PV</span>
-    <input type="number" class="enemy-hp-in" value="${hp}" min="1" title="PV max"/>
+    <input type="number" class="enemy-hp-in" value="${esc(hp)}" min="1" title="PV max"/>
     <button data-act="removeClosest" data-a='[".enemy-row"]' class="ini-roll-btn" style="color:var(--danger)">🗑</button>`;
   list.appendChild(div);
 }
@@ -145,15 +145,17 @@ function renderTracker(state) {
     const isCurrent = i === state.current_turn;
     const hpPct = c.hp_max > 0 ? c.hp / c.hp_max : 0;
     const barClass = hpPct > 0.5 ? '' : hpPct > 0.25 ? ' low' : ' critical';
-    const dead = c.hp <= 0;
-    return `<div class="ct-row${isCurrent ? ' current' : ''}${dead ? ' dead' : ''}" data-act="focusCombatant" data-a='["${esc(c.name)}", ${c.char_id ? `"${c.char_id}"` : 'null'}]' title="Centrer la vue sur ce combattant" style="cursor:pointer;">
+    const dead = c.hp_hidden ? !!c.down : c.hp <= 0;
+    return `<div class="ct-row${isCurrent ? ' current' : ''}${dead ? ' dead' : ''}" data-act="focusCombatant" data-a="${esc(JSON.stringify([c.name, c.char_id || null]))}" title="Centrer la vue sur ce combattant" style="cursor:pointer;">
       <span class="ct-arrow">${isCurrent ? '▶' : ''}</span>
-      <span class="ct-ini">${c.initiative}</span>
-      <span class="ct-dot" style="background:${c.color || '#888'}"></span>
+      <span class="ct-ini">${esc(c.initiative)}</span>
+      <span class="ct-dot" style="background:${esc(c.color || '#888')}"></span>
       <span class="ct-name" title="${esc(c.name)}">${esc(c.name)}</span>
-      <span class="ct-hp" data-act="editCombatantHP" data-a='["${c.id}", ${c.hp}, ${c.hp_max}, "$el"]' data-stop title="Cliquer pour modifier">${c.hp}/${c.hp_max}</span>
-      ${isGm ? `<button class="ct-remove" data-act="removeCombatant" data-a='["${c.id}"]' data-stop title="Retirer">✕</button>` : ''}
-      <div class="ct-hp-bar${barClass}" style="width:${Math.max(0,hpPct)*100}%"></div>
+      ${c.hp_hidden
+        ? `<span class="ct-hp" title="PV masqués par le MJ">${c.hp_max ? esc(c.hp) + ' %' : '—'}</span>`
+        : `<span class="ct-hp" data-act="editCombatantHP" data-a="${esc(JSON.stringify([c.id, c.hp, c.hp_max, '$el']))}" data-stop title="Cliquer pour modifier">${esc(c.hp)}/${esc(c.hp_max)}</span>`}
+      ${isGm ? `<button class="ct-remove" data-act="removeCombatant" data-a="${esc(JSON.stringify([c.id]))}" data-stop title="Retirer">✕</button>` : ''}
+      <div class="ct-hp-bar${barClass}" style="width:${Math.max(0, Number(hpPct) || 0) * 100}%"></div>
     </div>`;
   }).join('');
 }
@@ -279,9 +281,12 @@ function setupGameSocket(socket) {
     if (t) { t.conditions = conditions; drawMap(); }
   });
 
-  socket.on('token_hp_updated', ({ token_id, hp_current }) => {
+  socket.on('token_hp_updated', ({ token_id, hp_current, hp_max }) => {
     const t = gameTokens.find(t => t.id === token_id);
-    if (t) { t.hp_current = hp_current; drawMap(); }
+    if (!t) return;
+    t.hp_current = hp_current;
+    if (hp_max !== undefined) t.hp_max = hp_max; // PV de PNJ masqués ou ramenés sur 100
+    drawMap();
   });
 
   socket.on('vision_mode', ({ mode }) => {
@@ -567,7 +572,7 @@ function filterSpells() {
     div.dataset.name = name;
     div.dataset.lvl  = lvl;
     div.innerHTML = `<span class="sp-item-lvl">${lvlLabel}</span>
-      <span class="sp-item-name">${name}</span>
+      <span class="sp-item-name">${esc(name)}</span>
       <span class="sp-item-school">${SP_SCHOOL_NAMES[school] || school}</span>
       <span class="sp-item-classes">${classNames}</span>`;
     div.addEventListener('click', () => selectSpell(name, lvl));

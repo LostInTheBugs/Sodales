@@ -129,7 +129,7 @@ docker exec rpg-db pg_dump -U rpg rpg > backup_$(date +%Y%m%d).sql
 
 ## Version
 
-Current version: **2026.09.001**
+Current version: **2026.12.001**
 
 [Release notes and GitHub releases](https://github.com/LostInTheBugs/Sodales/releases)
 

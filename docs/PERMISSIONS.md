@@ -9,6 +9,8 @@ Who can do what, and which automated test proves it.
 |---|---|---|---|---|
 | Read own campaigns | yes | yes | yes | `authz.rest.test.js` (cloisonnement) |
 | Read a campaign you are not a member of | **no (403)** | — | yes | `authz.rest.test.js` (non-membre) |
+| Read maps that are not active, and their tokens | **no** | yes | — | `visibilite.test.js` |
+| Read NPC hit points | per `npc_mode` (none / percentage / exact) | yes | — | `visibilite.test.js` |
 | Update campaign settings | no | yes | yes | `authz.rest.test.js` (joueur vs MJ) |
 | Delete campaign | no | yes (owner) | yes | `authz.rest.test.js` |
 | Join by invite code | yes (rate-limited, 10/15 min) | yes | yes | `authz.rest.test.js`, `campaigns.js` limiter |
