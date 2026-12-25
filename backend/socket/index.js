@@ -3,6 +3,7 @@ const db = require('../db');
 const {
   DEFAULT_HP_DISPLAY, hpDisplayStates, getHpDisplay, masquerPv, tokenPourJoueur, combatPourJoueur,
 } = require('./hp-display');
+const partie = require('./etat-partie');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET || JWT_SECRET === 'change-me-in-production') {
@@ -13,29 +14,12 @@ if (!JWT_SECRET || JWT_SECRET === 'change-me-in-production') {
 // campaignId → Set of socket ids
 const campaignRooms = new Map();
 
-// ── État du combat en mémoire ──────────────────────────────────
-const combatStates = new Map();
-
 // ── État audio en mémoire ──────────────────────────────────────
 // campaignId → { type, preset?, url?, track_name, loop, volume }
 const audioStates = new Map();
 
 // fogStates: `${campaignId}:${mapId}` → { circles: [{x,y,r}], allRevealed: bool }
 const fogStates = new Map();
-
-// Cibles de combat : campaignId → [{ from_token_id, to_token_id, player_id, revealed… }]
-// Partagé par tous les sockets : déclaré par connexion, chaque joueur avait sa
-// propre liste et le MJ ne voyait que celle du dernier à avoir ciblé.
-const campaignTargets = new Map();
-
-// visionModeStates: campaignId → 'all' | 'character' | 'none'
-const visionModeStates = new Map();
-
-// weatherStates: campaignId → { type, intensity }
-const weatherStates = new Map();
-
-// nightModeStates: campaignId → bool
-const nightModeStates = new Map();
 
 // ── Helper d'autorisation : scope les handlers à la campagne rejointe ──
 // Ignore le campaign_id fourni par le client et utilise socket.campaignId.
@@ -68,6 +52,23 @@ function normaliserSorts(spells) {
   };
 }
 
+/** Réglage changé pendant la partie : gardé avec ceux de la campagne. */
+async function enregistrerReglage(cid, cle, valeur) {
+  await db.query(
+    "UPDATE campaigns SET settings = COALESCE(settings, '{}'::jsonb) || jsonb_build_object($2::text, $3::jsonb) WHERE id = $1",
+    [cid, cle, JSON.stringify(valeur)]);
+}
+
+/** Ajoute un combattant à sa place sans changer celui dont c'est le tour. */
+function insererCombattant(state, combatant) {
+  const actif = state.combatants[state.current_turn];
+  const commence = state.round > 1 || state.current_turn > 0;
+  state.combatants.push(combatant);
+  state.combatants.sort((a, b) => b.initiative - a.initiative);
+  // Au tout premier tour, le plus rapide passe devant : les jets arrivent encore.
+  if (commence && actif) state.current_turn = state.combatants.indexOf(actif);
+}
+
 const estObjet = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
@@ -96,8 +97,8 @@ module.exports = function setupSocket(io) {
     if (dest.data?.role === 'gm') return cibles;
     return cibles.filter((t) => t.revealed || t.player_id === dest.data?.userId);
   }
-  async function emitTargets(campaignId) {
-    const cibles = campaignTargets.get(campaignId) || [];
+  async function majCibles(campaignId, cibles) {
+    partie.ecrire(campaignId, 'targets', cibles);
     for (const dest of await io.in(campaignId).fetchSockets()) dest.emit('targets_state', ciblesPour(dest, cibles));
   }
 
@@ -121,7 +122,8 @@ module.exports = function setupSocket(io) {
   }
 
   /** État du combat : les PV des PNJ suivent le réglage du MJ. */
-  async function emitCombat(campaignId, state) {
+  async function majCombat(campaignId, state) {
+    partie.ecrire(campaignId, 'combat', state);
     const { npc_mode } = await getHpDisplay(campaignId);
     await emitParRole(campaignId, 'combat_state', state, combatPourJoueur(state, npc_mode));
   }
@@ -190,6 +192,7 @@ module.exports = function setupSocket(io) {
         );
         if (!m.rows[0]) return socket.emit('error', { message: 'Accès refusé' });
 
+        await partie.charger(campaign_id);
         socket.join(campaign_id);
         socket.campaignId = campaign_id;
         socket.role = m.rows[0].role;
@@ -233,15 +236,24 @@ module.exports = function setupSocket(io) {
           tokens,
           fog: map.rows[0] ? lireBrouillard(campaign_id, map.rows[0]) : null,
         });
-        if (campaignTargets.has(campaign_id))
-          socket.emit('targets_state', ciblesPour(socket, campaignTargets.get(campaign_id)));
+        const cibles = partie.lire(campaign_id, 'targets');
+        if (cibles) socket.emit('targets_state', ciblesPour(socket, cibles));
 
         // Envoyer l'état du combat actif si existant
-        const existingCombat = combatStates.get(campaign_id);
+        const existingCombat = partie.lire(campaign_id, 'combat');
         if (existingCombat) {
           socket.emit('combat_state', socket.data?.role === 'gm'
             ? existingCombat
             : combatPourJoueur(existingCombat, (await getHpDisplay(campaign_id)).npc_mode));
+          // Page rechargée avant d'avoir lancé son initiative : la redemander.
+          if (existingCombat.round === 1 && socket.data?.role !== 'gm') {
+            const dejaLa = existingCombat.combatants.map((c) => c.char_id);
+            const persos = await db.query(
+              'SELECT id, name, user_id, hp_current, hp_max, stats FROM characters WHERE campaign_id = $1 AND user_id = $2',
+              [campaign_id, socket.user.id]);
+            const attendus = persos.rows.filter((c) => !dejaLa.includes(c.id));
+            if (attendus.length) socket.emit('combat_roll_needed', { characters: attendus });
+          }
         }
 
         // Envoyer l'état audio actif si existant
@@ -252,21 +264,17 @@ module.exports = function setupSocket(io) {
         const campRow  = await db.query('SELECT settings FROM campaigns WHERE id = $1', [campaign_id]);
         const dbSetting = campRow.rows[0]?.settings || {};
 
-        if (dbSetting.vision_mode && !visionModeStates.has(campaign_id))
-          visionModeStates.set(campaign_id, dbSetting.vision_mode);
         if (dbSetting.hp_display && !hpDisplayStates.has(campaign_id))
           hpDisplayStates.set(campaign_id, dbSetting.hp_display);
 
-        // Envoyer l'état vision (mémoire ou settings DB)
-        const visionMode = visionModeStates.get(campaign_id) || dbSetting.vision_mode || 'all';
-        socket.emit('vision_mode', { mode: visionMode });
+        socket.emit('vision_mode', { mode: dbSetting.vision_mode || 'all' });
 
         // Envoyer l'état météo actif si existant
-        const existingWeather = weatherStates.get(campaign_id);
+        const existingWeather = partie.lire(campaign_id, 'weather');
         if (existingWeather) socket.emit('weather_state', existingWeather);
 
         // Envoyer l'état mode nuit
-        const existingNight = nightModeStates.get(campaign_id);
+        const existingNight = partie.lire(campaign_id, 'night');
         if (existingNight) socket.emit('night_mode_state', { enabled: true });
 
         // Envoyer les réglages d'affichage des PV
@@ -463,10 +471,9 @@ module.exports = function setupSocket(io) {
           [token_id, cid]);
         if (!del.rows[0]) return;
         await emitToken(cid, del.rows[0], 'token_deleted', { token_id });
-        const cibles = campaignTargets.get(cid);
+        const cibles = partie.lire(cid, 'targets');
         if (cibles?.some((t) => t.from_token_id === token_id || t.to_token_id === token_id)) {
-          campaignTargets.set(cid, cibles.filter((t) => t.from_token_id !== token_id && t.to_token_id !== token_id));
-          await emitTargets(cid);
+          await majCibles(cid, cibles.filter((t) => t.from_token_id !== token_id && t.to_token_id !== token_id));
         }
       } catch (err) {
         console.error('[WS] token_delete error:', err);
@@ -482,7 +489,7 @@ module.exports = function setupSocket(io) {
            WHERE campaign_id = $1 AND EXISTS (SELECT 1 FROM maps WHERE id = $2 AND campaign_id = $1)`,
           [cid, map_id]);
         if (!change.rowCount) return;
-        campaignTargets.delete(cid); // les cibles désignent des jetons de l'ancienne carte
+        partie.ecrire(cid, 'targets', null); // les cibles désignent des jetons de l'ancienne carte
         const map = await db.query(
           'SELECT id,name,background_url,grid_size,width,height,is_active,fog_of_war,walls,lights,objects,drawings FROM maps WHERE id = $1 AND campaign_id = $2',
           [map_id, cid]);
@@ -530,7 +537,7 @@ module.exports = function setupSocket(io) {
 
     // ── MODE NUIT ─────────────────────────────────────────────
     socket.on('night_mode_set', scoped(({ campaign_id, enabled }) => {
-      nightModeStates.set(campaign_id, !!enabled);
+      partie.ecrire(campaign_id, 'night', !!enabled);
       io.to(campaign_id).emit('night_mode_state', { enabled: !!enabled });
     }, { gmOnly: true }));
 
@@ -544,6 +551,7 @@ module.exports = function setupSocket(io) {
       };
       hpDisplayStates.set(campaign_id, state);
       io.to(campaign_id).emit('hp_display_state', state);
+      await enregistrerReglage(cid, 'hp_display', state);
       // Les PV des PNJ sont masqués à l'envoi : un nouveau réglage doit donc
       // renvoyer aux joueurs les valeurs qu'ils ont désormais le droit de voir.
       const toks = await db.query(
@@ -555,14 +563,14 @@ module.exports = function setupSocket(io) {
         const pv = { token_id: t.id, ...masquerPv(t.hp_current, t.hp_max, state.npc_mode) };
         joueurs.forEach((dest) => dest.emit('token_hp_updated', pv));
       }
-      const combat = combatStates.get(cid);
-      if (combat) await emitCombat(cid, combat);
+      const combat = partie.lire(cid, 'combat');
+      if (combat) await majCombat(cid, combat);
     }, { gmOnly: true }));
 
     // ── MÉTÉO / AMBIANCE ──────────────────────────────────────
     socket.on('weather_set', scoped(({ campaign_id, type, intensity }) => {
       const state = { type: type || 'none', intensity: intensity ?? 5 };
-      weatherStates.set(campaign_id, state);
+      partie.ecrire(campaign_id, 'weather', state);
       io.to(campaign_id).emit('weather_state', state);
     }, { gmOnly: true }));
 
@@ -659,29 +667,28 @@ module.exports = function setupSocket(io) {
     socket.on('set_target', scoped(async ({ from_token_id, to_token_id, to_token_name }, cid) => {
       if (!from_token_id || !to_token_id) return;
       // Une seule cible par joueur et par jeton attaquant
-      const autres = (campaignTargets.get(cid) || [])
+      const autres = (partie.lire(cid, 'targets') || [])
         .filter((t) => !(t.player_id === socket.user.id && t.from_token_id === from_token_id));
-      campaignTargets.set(cid, [...autres, {
+      await majCibles(cid, [...autres, {
         from_token_id, to_token_id, to_token_name: to_token_name || 'Inconnu',
         player_id: socket.user.id, player_name: socket.user.username, revealed: false,
       }]);
-      await emitTargets(cid);
     }));
 
     socket.on('clear_target', scoped(async ({ from_token_id }, cid) => {
-      if (!campaignTargets.has(cid)) return;
-      campaignTargets.set(cid, campaignTargets.get(cid)
-        .filter((t) => !(t.player_id === socket.user.id && t.from_token_id === from_token_id)));
-      await emitTargets(cid);
+      const cibles = partie.lire(cid, 'targets');
+      if (!cibles) return;
+      await majCibles(cid, cibles.filter((t) => !(t.player_id === socket.user.id && t.from_token_id === from_token_id)));
     }));
 
     // La présence d'ennemis adjacents est vérifiée côté client avant l'envoi.
     socket.on('reveal_targets_on_roll', scoped(async ({ from_token_id }, cid) => {
-      if (!campaignTargets.has(cid)) return;
-      for (const t of campaignTargets.get(cid)) {
+      const cibles = partie.lire(cid, 'targets');
+      if (!cibles) return;
+      for (const t of cibles) {
         if (t.player_id === socket.user.id && t.from_token_id === from_token_id) t.revealed = true;
       }
-      await emitTargets(cid);
+      await majCibles(cid, cibles);
     }));
 
     // ── HANDOUTS (broadcast partage) ─────────────────────────
@@ -741,8 +748,7 @@ module.exports = function setupSocket(io) {
       if (!Array.isArray(combatants)) return;
       const sorted = combatants.filter(estObjet).sort((a, b) => b.initiative - a.initiative);
       const state = { combatants: sorted, current_turn: 0, round: 1 };
-      combatStates.set(campaign_id, state);
-      await emitCombat(campaign_id, state);
+      await majCombat(campaign_id, state);
 
       // Récupérer les personnages de la campagne pour savoir qui doit lancer son initiative
       try {
@@ -764,7 +770,7 @@ module.exports = function setupSocket(io) {
     // ── COMBAT : Joueur soumet son initiative ─────────────
     socket.on('combat_roll_initiative', scoped(async ({ campaign_id, combatant }) => {
       if (!estObjet(combatant)) return;
-      const state = combatStates.get(campaign_id);
+      const state = partie.lire(campaign_id, 'combat');
       if (!state) return;
       // Seuls le jet et la couleur viennent du joueur : le reste est lu en base.
       const perso = (await db.query(
@@ -783,9 +789,8 @@ module.exports = function setupSocket(io) {
       };
       // Vérifier que ce perso n'est pas déjà dans la liste
       if (state.combatants.find(c => c.char_id === combatant.char_id)) return;
-      state.combatants.push(combatant);
-      state.combatants.sort((a, b) => b.initiative - a.initiative);
-      await emitCombat(campaign_id, state);
+      insererCombattant(state, combatant);
+      await majCombat(campaign_id, state);
       io.to(campaign_id).emit('message_received', {
         type: 'system',
         content: `🎲 ${combatant.name} — Initiative : ${combatant.initiative}`,
@@ -795,7 +800,7 @@ module.exports = function setupSocket(io) {
 
     // ── COMBAT : Tour suivant ─────────────────────────────
     socket.on('combat_next', scoped(async ({ campaign_id }) => {
-      const state = combatStates.get(campaign_id);
+      const state = partie.lire(campaign_id, 'combat');
       if (!state?.combatants.length) return;
       state.current_turn++;
       if (state.current_turn >= state.combatants.length) {
@@ -806,7 +811,7 @@ module.exports = function setupSocket(io) {
         });
       }
       const cur = state.combatants[state.current_turn];
-      await emitCombat(campaign_id, state);
+      await majCombat(campaign_id, state);
       io.to(campaign_id).emit('message_received', {
         type: 'system', content: `▶ Tour de ${cur.name}`, created_at: new Date()
       });
@@ -814,19 +819,19 @@ module.exports = function setupSocket(io) {
 
     // ── COMBAT : Tour précédent ───────────────────────────
     socket.on('combat_prev', scoped(async ({ campaign_id }) => {
-      const state = combatStates.get(campaign_id);
+      const state = partie.lire(campaign_id, 'combat');
       if (!state?.combatants.length) return;
       state.current_turn--;
       if (state.current_turn < 0) {
         state.current_turn = state.combatants.length - 1;
         state.round = Math.max(1, state.round - 1);
       }
-      await emitCombat(campaign_id, state);
+      await majCombat(campaign_id, state);
     }, { gmOnly: true }));
 
     // ── COMBAT : Mise à jour HP ───────────────────────────
     socket.on('combat_hp', scoped(async ({ campaign_id, combatant_id, hp }, cid) => {
-      const state = combatStates.get(campaign_id);
+      const state = partie.lire(campaign_id, 'combat');
       if (!state) return;
       const c = state.combatants.find(c => c.id === combatant_id);
       if (!c) return;
@@ -842,7 +847,7 @@ module.exports = function setupSocket(io) {
         } catch { return; }
       }
       c.hp = Math.max(0, Math.min(c.hp_max, hp));
-      await emitCombat(campaign_id, state);
+      await majCombat(campaign_id, state);
       // Sync DB si c'est un vrai personnage
       if (c?.char_id) {
         db.query('UPDATE characters SET hp_current = $1 WHERE id = $2 AND campaign_id = $3', [c.hp, c.char_id, cid]).catch(() => {});
@@ -852,28 +857,28 @@ module.exports = function setupSocket(io) {
     // ── COMBAT : Ajouter un combattant (mid-fight) ────────
     socket.on('combat_add', scoped(async ({ campaign_id, combatant }) => {
       if (!estObjet(combatant)) return;
-      const state = combatStates.get(campaign_id);
+      const state = partie.lire(campaign_id, 'combat');
       if (!state) return;
-      state.combatants.push(combatant);
-      state.combatants.sort((a, b) => b.initiative - a.initiative);
-      await emitCombat(campaign_id, state);
+      insererCombattant(state, combatant);
+      await majCombat(campaign_id, state);
     }, { gmOnly: true }));
 
     // ── COMBAT : Retirer un combattant ────────────────────
     socket.on('combat_remove', scoped(async ({ campaign_id, combatant_id }) => {
-      const state = combatStates.get(campaign_id);
+      const state = partie.lire(campaign_id, 'combat');
       if (!state) return;
       const idx = state.combatants.findIndex(c => c.id === combatant_id);
       if (idx >= 0) {
         state.combatants.splice(idx, 1);
+        if (idx < state.current_turn) state.current_turn--; // le tour reste au même combattant
         if (state.current_turn >= state.combatants.length) state.current_turn = 0;
       }
-      await emitCombat(campaign_id, state);
+      await majCombat(campaign_id, state);
     }, { gmOnly: true }));
 
     // ── COMBAT : Terminer ─────────────────────────────────
     socket.on('combat_end', scoped(({ campaign_id }) => {
-      combatStates.delete(campaign_id);
+      partie.ecrire(campaign_id, 'combat', null);
       io.to(campaign_id).emit('combat_ended');
       io.to(campaign_id).emit('message_received', {
         type: 'system', content: '🏳 Le combat est terminé.', created_at: new Date()
@@ -908,10 +913,10 @@ module.exports = function setupSocket(io) {
     }, { gmOnly: true }));
 
     // ── VISION : Changer le mode ('all' | 'character' | 'none') ──
-    socket.on('vision_mode_set', scoped(({ campaign_id, mode }) => {
+    socket.on('vision_mode_set', scoped(async ({ campaign_id, mode }, cid) => {
       const validModes = ['all', 'character', 'none'];
       if (!validModes.includes(mode)) return;
-      visionModeStates.set(campaign_id, mode);
+      await enregistrerReglage(cid, 'vision_mode', mode);
       io.to(campaign_id).emit('vision_mode', { mode });
     }, { gmOnly: true }));
 

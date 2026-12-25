@@ -9,6 +9,7 @@
  * Seules exceptions : lire la réponse du captcha (dessinée dans une image) et
  * l'état de la carte (dessinée dans un canvas).
  */
+const { execSync } = require('child_process');
 const { test, expect } = require('@playwright/test');
 
 const CODE = process.env.SETUP_CODE;
@@ -204,6 +205,45 @@ test('jeton supprimé par le menu contextuel : disparaît chez tous', async () =
   await mj.getByText('Supprimer le token').click();
   await expect.poll(() => jetons(mj)).toEqual([]);
   await expect.poll(() => jetons(joueur)).toEqual([]);
+});
+
+test('combat : le serveur redémarre en plein tour, la partie reprend où elle en était', async () => {
+  test.setTimeout(120_000);
+  const tour = (p) => p.locator('#ctList .ct-row.current .ct-name');
+  await mj.click('#btnCombat');
+  await mj.locator('#modal-combat [data-act="addEnemyRow"]').first().click();
+  const ennemi = mj.locator('#mc2-enemies .enemy-row').last();
+  await ennemi.locator('input[type="text"]').fill('Dragon');
+  await ennemi.locator('.ini-val').fill('39');
+  await mj.locator('#modal-combat [data-act="startCombat"]').click();
+
+  // La page rechargée avant le jet redemande l'initiative
+  await expect(joueur.locator('#iniBanner')).toHaveClass(/visible/);
+  await joueur.reload();
+  await expect(joueur.locator('#iniBanner')).toHaveClass(/visible/);
+  await joueur.locator('#ini-banner-val-0').fill('5');
+  await joueur.click('#iniBannerSubmit');
+  await expect(mj.locator('#ctList .ct-row')).toHaveCount(2);
+  await mj.click('#ctNextBtn');
+  for (const p of [mj, joueur]) await expect(tour(p)).toContainText('Élanor');
+
+  execSync(process.env.E2E_REDEMARRER || 'docker restart rpg', { stdio: 'ignore' });
+  await expect.poll(async () => (await mj.request.get('/rpg/api/health').catch(() => null))?.status(), { timeout: 60_000 }).toBe(200);
+
+  // Joueur : page rechargée. MJ : page restée ouverte, reconnexion automatique.
+  await joueur.reload();
+  await expect(tour(joueur)).toContainText('Élanor');
+  await expect(joueur.locator('#iniBanner')).not.toHaveClass(/visible/);
+  await expect.poll(() => mj.evaluate(() => socket.connected), { timeout: 20_000 }).toBe(true); // eslint-disable-line no-undef
+  await mj.waitForTimeout(500); // le temps de rejoindre la campagne
+  await mj.click('#ctNextBtn');
+  for (const p of [mj, joueur]) {
+    await expect(tour(p)).toContainText('Dragon');
+    await expect(p.locator('#ctRound')).toHaveText('R2');
+  }
+  mj.once('dialog', (d) => d.accept());
+  await mj.click('#ctEndBtn');
+  await expect(joueur.locator('#combatTracker')).not.toHaveClass(/visible/);
 });
 
 test('le MJ confie un personnage à un autre membre depuis le menu du jeton', async () => {
