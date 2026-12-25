@@ -287,7 +287,7 @@ header .spacer{flex:1;}
 .map-item.active-map .map-dot{background:var(--accent);}
 
 /* Condition menu */
-#conditionMenu{position:fixed;display:none;z-index:300;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.6rem;box-shadow:0 8px 28px rgba(0,0,0,.6);min-width:200px;}
+#conditionMenu{position:fixed;display:none;z-index:300;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.6rem;box-shadow:0 8px 28px rgba(0,0,0,.6);min-width:200px;max-height:calc(100vh - 16px);overflow-y:auto;}
 .cond-title{font-size:.72rem;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.4rem;}
 .cond-grid{display:grid;grid-template-columns:1fr 1fr;gap:.3rem;margin-bottom:.6rem;}
 .cond-btn{display:flex;align-items:center;gap:.4rem;padding:.3rem .5rem;border-radius:6px;cursor:pointer;font-size:.8rem;border:1px solid var(--border);background:none;color:var(--text);transition:.15s;}
@@ -1950,7 +1950,7 @@ body.table-mode .zone-subtoolbar{display:none !important;}
 <script src="/js/game/map-walls.js?v=2"></script>
 <script src="/js/game/map-lighting.js?v=2"></script>
 <script src="/js/game/map-vision.js?v=3"></script>
-<script src="/js/game/map-settings.js?v=4"></script>
+<script src="/js/game/map-settings.js?v=5"></script>
 <script src="/js/game/socket-events.js?v=4"></script>
 <script src="/js/game/audio-player.js?v=5"></script>
 <script src="/js/game/map-presets.js?v=3"></script>

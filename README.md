@@ -80,6 +80,17 @@ and GM-only socket events. The suite greps below the rate limiters by signing
 test JWTs directly; CI runs the same suite on every push to `main`
 (`.github/workflows/tests.yml`).
 
+End-to-end tests play a short session in a real Chromium (game master and
+player: sign-in, chat, dice, sheet, map, tokens, drawing, fog), with real
+keyboard and mouse input. They need a **brand-new** installation, never a live
+one, and run in CI on the same push:
+
+```bash
+sudo WEB_CHOICE=3 DB_CHOICE=1 ./install.sh   # throwaway machine, plain HTTP
+cd e2e && npm ci && npx playwright install --with-deps chromium
+sudo env "PATH=$PATH" "HOME=$HOME" ./lancer.sh   # .env is readable by root only
+```
+
 ## Media assets
 
 The heavy media files (character portraits, I2V videos, music tracks — ~95 MB) are
@@ -133,7 +144,7 @@ docker compose logs -f rpg
 
 ## Version
 
-Current version: **2026.12.003**
+Current version: **2026.12.004**
 
 [Release notes and GitHub releases](https://github.com/LostInTheBugs/Sodales/releases)
 

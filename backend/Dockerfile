@@ -2,7 +2,7 @@
 #  Sodales — backend (image de production)
 #  Contexte de build : backend/ (exclusions dans .dockerignore)
 # ══════════════════════════════════════════════════════════════
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 

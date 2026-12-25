@@ -3,7 +3,6 @@ const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const db = require('../db');
 const { authMiddleware } = require('../middleware/auth');
-const { v4: uuidv4 } = require('uuid');
 const { DEFAULT_HP_DISPLAY, hpDisplayStates } = require('../socket/hp-display');
 
 // Code d'invitation : entropie cryptographique (8 caractères hexa), pas de Math.random

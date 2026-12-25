@@ -1,6 +1,6 @@
 {
   "name": "sodales-backend",
-  "version": "2026.12.003",
+  "version": "2026.12.004",
   "description": "Sodales — self-hosted virtual tabletop (VTT) backend",
   "main": "server.js",
   "scripts": {
@@ -15,10 +15,9 @@
     "express-rate-limit": "^7.4.0",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^2.5.0",
     "pg": "^8.11.3",
-    "socket.io": "^4.7.2",
-    "uuid": "^9.0.0"
+    "socket.io": "^4.7.2"
   },
   "devDependencies": {
     "socket.io-client": "^4.8.3"

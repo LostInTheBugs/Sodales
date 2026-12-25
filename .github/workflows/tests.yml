@@ -31,10 +31,10 @@ jobs:
     env:
       PG_SUPER_URL: postgres://rpg:rpg@127.0.0.1:5432/postgres
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - name: Dépendances
@@ -43,3 +43,37 @@ jobs:
       - name: Tests (autorisations + synchro carte/jetons + règles de fiche)
         working-directory: backend
         run: npm test
+
+  # Une vraie partie à deux dans Chromium, sur une installation neuve faite par install.sh.
+  navigateur:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Installation neuve (HTTP simple, base intégrée)
+        run: |
+          sudo WEB_CHOICE=3 DB_CHOICE=1 ./install.sh
+          sudo chown "$USER" .env
+      - name: Navigateur
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Tests de bout en bout
+        run: ./e2e/lancer.sh
+      - name: Journaux des conteneurs
+        if: failure()
+        run: sudo docker compose logs --tail 200
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: rapport-navigateur
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore

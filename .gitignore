@@ -55,3 +55,7 @@ claude/
 RESUME.md
 __pycache__/
 *.pyc
+
+# ── Tests de bout en bout ──
+e2e/test-results/
+e2e/playwright-report/

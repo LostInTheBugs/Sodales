@@ -789,9 +789,9 @@ function showConditionMenu(token, ex, ey) {
     assignSel.innerHTML = '<option value="">— Aucun joueur —</option>';
     allCampaignMembers.forEach(m => {
       const opt = document.createElement('option');
-      opt.value = m.user_id;
+      opt.value = m.id; // l'API nomme ce champ « id »
       opt.textContent = m.username + (m.role === 'gm' ? ' 🛡' : '');
-      if (token.char_user_id && m.user_id === token.char_user_id) opt.selected = true;
+      if (token.char_user_id && m.id === token.char_user_id) opt.selected = true;
       assignSel.appendChild(opt);
     });
     // Désactiver si token PNJ (pas de personnage)
@@ -802,10 +802,10 @@ function showConditionMenu(token, ex, ey) {
   }
 
   menu.style.display = 'block';
-  const x = Math.min(ex, window.innerWidth - 230);
-  const y = Math.min(ey, window.innerHeight - 340);
-  menu.style.left = x + 'px';
-  menu.style.top = y + 'px';
+  // Taille réelle : la hauteur dépend du rôle et du jeton (« Supprimer » sortait de l'écran).
+  const marge = 8;
+  menu.style.left = Math.max(marge, Math.min(ex, window.innerWidth - menu.offsetWidth - marge)) + 'px';
+  menu.style.top = Math.max(marge, Math.min(ey, window.innerHeight - menu.offsetHeight - marge)) + 'px';
 }
 
 function quickHpDelta(delta) {

@@ -2,7 +2,7 @@ const express = require('express');
 const multer  = require('multer');
 const path    = require('path');
 const fs      = require('fs');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
 const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 const db = require('../db');
 
@@ -57,7 +57,7 @@ const storage = multer.diskStorage({
   filename:    (req, file, cb) => {
     // Nom généré : l'originalname n'est jamais utilisé pour construire un chemin
     const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, uuidv4() + ext);
+    cb(null, randomUUID() + ext);
   },
 });
 

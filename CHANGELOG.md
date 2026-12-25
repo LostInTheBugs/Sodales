@@ -2,6 +2,18 @@
 
 All notable changes to Sodales are documented in this file.
 
+## 2026.12.004 (2026-12-25)
+
+### Fixes — game table
+- **The token menu stays on screen.** Near the bottom of the window, "Delete token" could be out of reach.
+- **Reassigning a character to another player works again**: the list sent an empty identifier.
+
+### Quality
+- **End-to-end browser tests** on every push to `main`: a fresh installation, then a game master and a player using keyboard and mouse. Any script error on a page fails the run.
+- Node.js 24 replaces Node.js 20, which is no longer maintained.
+- `multer` 2.x and updated dependencies: `npm audit` reports no known vulnerability. `uuid` is no longer needed.
+- Dependabot now watches the right Dockerfile and the browser tests.
+
 ## 2026.12.003 (2026-12-25)
 
 ### Fixes — sign-in and buttons
