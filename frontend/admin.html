@@ -127,6 +127,15 @@ td{padding:.65rem 1rem;vertical-align:middle;}
 .members-list{display:flex;flex-wrap:wrap;gap:.4rem;}
 .member-chip{display:flex;align-items:center;gap:.35rem;background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:.25rem .7rem;font-size:.72rem;}
 
+/* ── Mises à jour ── */
+.maj-bloc{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1rem 1.1rem;margin-bottom:1rem;line-height:1.6;}
+.maj-bloc .btn-xs{font-size:.8rem;padding:.45rem .9rem;}
+.maj-bloc .btn-xs:disabled{opacity:.45;cursor:not-allowed;}
+.maj-bloc code{background:var(--surface2);padding:.1rem .35rem;border-radius:4px;}
+.maj-bloc select{background:var(--surface2);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:.3rem .5rem;}
+.maj-notes{white-space:pre-wrap;color:var(--text2);font-size:.78rem;margin:.3rem 0 1rem;}
+.maj-attente{border-color:var(--warning);}
+
 /* ── Activity ── */
 .activity-grid{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;}
 @media(max-width:800px){.activity-grid{grid-template-columns:1fr;}}
@@ -207,6 +216,9 @@ td{padding:.65rem 1rem;vertical-align:middle;}
       </button>
       <button class="nav-item" data-act="showSection" data-a='["invitations", "$el"]'>
         <span class="nav-icon">🎟</span> Invitations
+      </button>
+      <button class="nav-item" id="navMaj" data-act="showSection" data-a='["updates", "$el"]'>
+        <span class="nav-icon">⬆</span> Mises à jour <span id="majPastille" class="badge badge-gm" style="display:none">1</span>
       </button>
     </nav>
     <main>
@@ -326,6 +338,15 @@ td{padding:.65rem 1rem;vertical-align:middle;}
         <div id="invTree" style="font-size:.83rem;"></div>
       </div>
 
+      <!-- MISES À JOUR -->
+      <div id="sec-updates" class="section">
+        <div class="sec-head">
+          <span class="sec-title">Mises à jour</span>
+          <button class="refresh-btn" data-act="majVerifier">↻ Vérifier maintenant</button>
+        </div>
+        <div id="majPanneau" style="font-size:.85rem;max-width:760px;"></div>
+      </div>
+
     </main>
   </div>
 </div>
@@ -354,7 +375,7 @@ td{padding:.65rem 1rem;vertical-align:middle;}
 
 <script src="/js/csp-actions.js?v=4"></script>
 <script src="/js/esc.js?v=1"></script>
-  <script src="/js/page/admin.js?v=3"></script>
-  <script src="/js/csp-registry.js?v=3"></script>
+  <script src="/js/page/admin.js?v=4"></script>
+  <script src="/js/csp-registry.js?v=4"></script>
 </body>
 </html>

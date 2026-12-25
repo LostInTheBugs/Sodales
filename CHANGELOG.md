@@ -2,6 +2,22 @@
 
 All notable changes to Sodales are documented in this file.
 
+## 2026.12.006 (2026-12-26)
+
+### New — updates from the administration page
+- **Administration → Mises à jour**: installed version, release notes of newer ones, one-click installation, return to the previous version. Hourly check by default (configurable), optional unattended installation that waits until nobody is at a table.
+- The application still has no access to Docker: a program on the host backs up the database, installs, checks, and puts the previous version back if the new one does not answer.
+- `update.sh --version X` installs a given release; `backup.sh --base-seule` backs up the database only.
+
+### Fixes — game table
+- **A fight survives a server restart**: turn order, current turn, hit points and targets, as well as weather and night mode. They were only kept in memory.
+- Vision mode and hit point display chosen during play are saved with the campaign settings.
+- Adding or removing a fighter no longer hands the turn to someone else.
+- Reloading the page before rolling initiative asks for it again.
+
+### Upgrade notes
+- Run `sudo ./install.sh` once after updating to enable updates from the administration page (keeps your settings).
+
 ## 2026.12.005 (2026-12-25)
 
 ### Maintenance

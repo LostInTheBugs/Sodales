@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ═══════════════════════════════════════════════════════════════
 #  Sodales — Script de mise à jour
-#  Usage : sudo ./update.sh
+#  Usage : sudo ./update.sh                    dernière version (branche)
+#          sudo ./update.sh --version X        version publiée X, sans question
 #
 #  Télécharge la dernière version depuis GitHub et applique
 #  uniquement les changements nécessaires.
@@ -20,6 +21,12 @@ error()   { echo -e "${RED}[ERREUR]${NC} $*"; exit 1; }
 command -v docker &>/dev/null || error "Docker n'est pas installé."
 command -v git    &>/dev/null || error "Git n'est pas installé."
 docker compose version &>/dev/null || error "Le plugin 'docker compose' est requis."
+
+VERSION_CIBLE=""
+if [[ "${1:-}" == "--version" ]]; then
+  VERSION_CIBLE="${2:-}"
+  [[ "$VERSION_CIBLE" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{3}(-c[0-9]+)?$ ]] || error "Version invalide : '${VERSION_CIBLE}'"
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
@@ -44,6 +51,7 @@ info "Version actuelle : ${COMMIT_BEFORE:0:8} (branche ${BRANCH})"
 if ! git diff --quiet || ! git diff --cached --quiet; then
   warn "Des modifications locales sont présentes :"
   git status --short
+  [[ -n "$VERSION_CIBLE" ]] && error "Modifications locales : lancez sudo ./update.sh à la main."
   echo ""
   read -rp "$(echo -e "${YELLOW}Continuer et écraser ces modifications ? [o/N] :${NC} ")" CONFIRM
   [[ "${CONFIRM,,}" != "o" ]] && echo "Annulé." && exit 0
@@ -51,9 +59,11 @@ fi
 
 # ── 3. Télécharger les mises à jour ───────────────────────────
 info "Récupération des mises à jour depuis GitHub..."
-git fetch origin "${BRANCH}" 2>&1 || error "Impossible de contacter GitHub. Vérifiez votre connexion."
+CIBLE="origin/${BRANCH}"; REF="$BRANCH"
+[[ -n "$VERSION_CIBLE" ]] && CIBLE="refs/tags/${VERSION_CIBLE}" && REF="+refs/tags/${VERSION_CIBLE}:refs/tags/${VERSION_CIBLE}"
+git fetch origin "$REF" 2>&1 || error "Impossible de contacter GitHub. Vérifiez votre connexion."
 
-COMMIT_REMOTE=$(git rev-parse "origin/${BRANCH}")
+COMMIT_REMOTE=$(git rev-parse "${CIBLE}^{commit}")
 
 if [[ "$COMMIT_BEFORE" == "$COMMIT_REMOTE" ]]; then
   success "Déjà à jour (version ${COMMIT_BEFORE:0:8})."
@@ -64,11 +74,11 @@ fi
 # ── 4. Afficher le changelog ──────────────────────────────────
 echo ""
 echo -e "${BOLD}Nouveautés disponibles :${NC}"
-git log --oneline "${COMMIT_BEFORE}..origin/${BRANCH}" | sed 's/^/  📌 /'
+git log --oneline "${COMMIT_BEFORE}..${CIBLE}" | sed 's/^/  📌 /'
 echo ""
 
 # ── 5. Identifier ce qui change ───────────────────────────────
-CHANGED=$(git diff --name-only "${COMMIT_BEFORE}..origin/${BRANCH}")
+CHANGED=$(git diff --name-only "${COMMIT_BEFORE}..${CIBLE}")
 
 BACKEND_CHANGED=false
 FRONTEND_CHANGED=false
@@ -87,7 +97,7 @@ echo ""
 
 # ── 6. Appliquer ──────────────────────────────────────────────
 info "Application des mises à jour..."
-git reset --hard "origin/${BRANCH}"
+git reset --hard "${CIBLE}"
 success "Code mis à jour vers ${COMMIT_REMOTE:0:8}."
 
 # ── 6bis. Médias (hors git) ───────────────────────────────────
@@ -157,6 +167,9 @@ elif $FRONTEND_CHANGED; then
   success "Frontend mis à jour (servi directement depuis ./frontend/)."
   info "Si votre proxy cache les fichiers statiques, videz le cache."
 fi
+
+# ── 9ter. Mises à jour depuis l'administration ────────────────
+[[ -f deploy/installer-maj.sh ]] && { bash deploy/installer-maj.sh || warn "Mises à jour par l'interface non activées."; }
 
 # ── 10. Résumé ────────────────────────────────────────────────
 echo ""

@@ -67,8 +67,14 @@ services:
       TRUST_PROXY: "${TRUST_PROXY:-1}"
       SETUP_CODE: "${SETUP_CODE:-}"
       UPLOAD_DIR: "/app/uploads"
+      UPDATE_DIR: "/app/maj"
+      UPDATE_REPO: "${UPDATE_REPO:-LostInTheBugs/Sodales}"
     volumes:
       - ./frontend/uploads:/app/uploads
+      # Mises à jour : l'application dépose une demande, le serveur l'applique
+      # (deploy/appliquer-maj.py). Aucun accès à Docker depuis le conteneur.
+      - ./data/maj/demande:/app/maj/demande
+      - ./data/maj/etat:/app/maj/etat:ro
     # PostgreSQL installé sur l'hôte : joignable sous host.docker.internal
     extra_hosts:
       - "host.docker.internal:host-gateway"

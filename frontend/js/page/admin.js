@@ -155,6 +155,7 @@ async function initAdmin() {
   document.getElementById('adminUser').textContent = currentUser.username;
   loadStats();
   loadOnline();
+  majCharger();
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -171,6 +172,7 @@ function showSection(id, btn) {
   if (id === 'online')      loadOnline();
   if (id === 'activity')    loadActivity();
   if (id === 'invitations') loadInvitations();
+  if (id === 'updates')     majCharger();
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -480,6 +482,88 @@ async function loadInvitations() {
     }
     el.innerHTML = html;
   } catch(e) { el.innerHTML = `<div class="text-muted text-sm text-danger">${esc(e.message)}</div>`; }
+}
+
+// ══════════════════════════════════════════════════════════════
+// MISES À JOUR
+// ══════════════════════════════════════════════════════════════
+let majMinuteur = null;
+let majDepart = '';   // version affichée au départ : quand elle change, on recharge la page
+
+async function majAppel(chemin = '', opts) {
+  try {
+    majAfficher(await apiFetch('/admin/updates' + chemin, opts));
+    return true;
+  } catch (e) { toast(e.message, 'error'); return false; }
+}
+function majCharger() { return majAppel(); }
+async function majVerifier() {
+  if (await majAppel('/check', { method: 'POST' })) toast('Vérification terminée');
+}
+async function majDemander(action, version) {
+  const enLigne = (await apiFetch('/admin/online').catch(() => ({}))).count || 0;
+  const joueurs = enLigne ? `\n\n⚠ ${enLigne} joueur(s) à une table : ils seront coupés un instant, puis reprendront où ils en étaient.` : '';
+  const quoi = action === 'apply' ? `Installer la version ${version} ?` : `Revenir à la version ${version} ?`;
+  if (!confirm(`${quoi}\nLa base est sauvegardée avant, et le site redémarre.${joueurs}`)) return;
+  await majAppel('/' + action, { method: 'POST' });
+}
+function majAnnuler() { return majAppel('/request', { method: 'DELETE' }); }
+function majRegler(cle, valeur) {
+  return majAppel('/settings', { method: 'PUT', body: JSON.stringify({ [cle]: cle === 'intervalle' ? Number(valeur) : valeur }) });
+}
+
+/** Pendant l'installation le site est coupé : interroger jusqu'à son retour. */
+function majSuivre() {
+  clearTimeout(majMinuteur);
+  majMinuteur = setTimeout(async () => {
+    try {
+      const e = await apiFetch('/admin/updates');
+      if (e.installee !== majDepart) { toast(`Version ${e.installee} installée`); setTimeout(() => location.reload(), 1500); return; }
+      majAfficher(e);
+    } catch { majSuivre(); }
+  }, 4000);
+}
+
+function majAfficher(e) {
+  majDepart = majDepart || e.installee;
+  const a = e.applicateur, neuve = e.nouvelles[0]?.version;
+  const occupe = !!(e.demande || a.en_cours);
+  document.getElementById('majPastille').style.display = neuve ? '' : 'none';
+  const bloc = (html, classe = '') => `<div class="maj-bloc ${classe}">${html}</div>`;
+  const options = [[3600, 'Toutes les heures'], [21600, 'Toutes les 6 heures'], [43200, 'Toutes les 12 heures'], [86400, 'Une fois par jour'], [0, 'Jamais']];
+
+  let html = bloc(`Version installée : <strong id="majVersion">${esc(e.installee)}</strong>
+    ${neuve ? `<span class="badge badge-gm">${esc(neuve)} disponible</span>` : e.derniere ? '<span class="badge badge-ok">à jour</span>' : ''}
+    <div class="text-sm text-muted">Dernière vérification : ${e.verifie ? fmt(e.verifie) : 'jamais'}${e.erreur ? ` — <span style="color:var(--danger)">${esc(e.erreur)}</span>` : ''}</div>`);
+
+  if (occupe) {
+    const v = esc(a.en_cours || e.demande.version);
+    html += bloc(a.en_cours
+      ? `⏳ Installation de <strong>${v}</strong> en cours : sauvegarde, installation, vérification. Le site va être coupé un instant ; cette page se rechargera seule.`
+      : `⏳ Version <strong>${v}</strong> demandée par ${esc(e.demande.par)} : prise en charge dans la minute.
+         <button class="btn-xs btn-warning" data-act="majAnnuler">Annuler</button>`, 'maj-attente');
+  }
+  if (neuve) {
+    html += bloc(`<button class="btn-xs btn-success" id="majInstaller" data-act="majDemander" data-a='["apply", "${esc(neuve)}"]' ${occupe || !a.actif ? 'disabled' : ''}>⬆ Installer ${esc(neuve)}</button>
+      <div style="margin-top:1rem">${e.nouvelles.map((n) => `<strong>${esc(n.version)}</strong> <span class="text-muted text-sm">${n.date ? fmtDate(n.date) : ''}</span>
+        <div class="maj-notes">${esc(n.notes || '(pas de notes)')}</div>`).join('')}</div>`);
+  }
+  if (!a.actif) {
+    html += bloc(a.installe
+      ? '⚠ Le programme de mise à jour du serveur ne répond plus. Sur le serveur : <code>systemctl status sodales-maj.timer</code>'
+      : 'Pour installer les mises à jour d\'ici, lancez une fois sur le serveur, dans le dossier de Sodales : <code>sudo ./install.sh</code>', 'maj-attente');
+  }
+  if (a.resultat || a.precedente) {
+    html += bloc(`${a.resultat ? `Dernière opération : ${esc(a.resultat)} <span class="text-muted text-sm">(${fmt(a.le)}${a.sauvegarde ? `, sauvegarde ${esc(a.sauvegarde)}` : ''})</span>` : ''}
+      ${a.precedente ? `<div style="margin-top:.6rem"><button class="btn-xs btn-warning" data-act="majDemander" data-a='["rollback", "${esc(a.precedente)}"]' ${occupe || !a.actif ? 'disabled' : ''}>↩ Revenir à ${esc(a.precedente)}</button></div>` : ''}`);
+  }
+  html += bloc(`<label>Vérifier : <select data-act="majRegler" data-a='["intervalle", "$value"]'>${options.map(([v, l]) =>
+      `<option value="${v}" ${v === e.reglages.intervalle ? 'selected' : ''}>${l}</option>`).join('')}</select></label><br>
+    <label><input type="checkbox" data-act="majRegler" data-a='["auto", "$checked"]' ${e.reglages.auto ? 'checked' : ''}/>
+      Installer automatiquement, quand personne n'est à une table</label>
+    ${e.reglages.auto && e.reglages.ignorer ? `<div class="text-sm text-muted">Après le retour arrière, ${esc(e.reglages.ignorer)} ne sera pas réinstallée automatiquement.</div>` : ''}`);
+  document.getElementById('majPanneau').innerHTML = html;
+  if (occupe) majSuivre();
 }
 
 // ══════════════════════════════════════════════════════════════

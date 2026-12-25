@@ -132,7 +132,7 @@ clone is enough for development. `SODALES_ASSETS_URL` overrides the download URL
 # Install
 sudo ./install.sh
 
-# Update
+# Update (or use Administration → Mises à jour, see below)
 sudo ./update.sh
 
 # Logs
@@ -142,9 +142,31 @@ docker compose logs -f rpg
 ./backup.sh
 ```
 
+## Updates
+
+**Administration → Mises à jour** shows the installed version, the release notes
+of newer ones, and installs them in one click. Checks run every hour by default;
+unattended installation is optional and waits until nobody is at a table.
+
+The application has no access to Docker. It only drops a request in
+`data/maj/demande/`; a small root program on the host (`deploy/appliquer-maj.py`,
+systemd timer `sodales-maj.timer`, every minute) validates it, backs up the
+database to `backups-maj/`, runs `update.sh --version X`, waits for the new
+version to answer, and puts the previous one back if it does not. The previous
+version can also be restored from the same page.
+
+- Requires systemd and Python 3 on the host. `install.sh` sets everything up;
+  on an installation made before 2026.12.006, run `sudo ./install.sh` once.
+- Log: `data/maj/etat/maj.log` and `journalctl -u sodales-maj`.
+- Going back restores the code, not the data: migrations are additive, so the
+  previous version runs on the newer database.
+- Custom layouts (own compose file or web root): create `/etc/sodales-maj.conf`,
+  documented at the top of `deploy/appliquer-maj.py`.
+- `sudo ./update.sh` still works from the command line.
+
 ## Version
 
-Current version: **2026.12.005**
+Current version: **2026.12.006**
 
 [Release notes and GitHub releases](https://github.com/LostInTheBugs/Sodales/releases)
 
@@ -157,6 +179,7 @@ Current version: **2026.12.005**
 │   ├── middleware/   — JWT auth
 │   └── migrations/   — numbered SQL migrations (applied automatically)
 ├── frontend/         — HTML/CSS/JS interface
+├── deploy/           — updates requested from the admin page (host side)
 ├── nginx/            — nginx configuration (templates)
 ├── docs/             — Screenshots
 ├── docker-compose.yml

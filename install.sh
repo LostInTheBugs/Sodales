@@ -169,6 +169,9 @@ done
 chown -R 1000:1000 frontend/uploads
 chmod 755 frontend/uploads
 
+# ── 6bis. Mises à jour depuis l'administration ────────────────
+bash deploy/installer-maj.sh || warn "Mises à jour par l'interface non activées (sudo ./update.sh reste disponible)."
+
 # ── 7. Backend (et base) ──────────────────────────────────────
 info "Build et démarrage de l'application..."
 SERVICES="rpg"; [[ $DB_CHOICE == 1 ]] && SERVICES="rpg-db rpg"
@@ -248,6 +251,6 @@ if [[ "$COMPTES" == 0 ]]; then
 fi
 echo ""
 echo -e "  Logs        : ${CYAN}docker compose logs -f rpg${NC}"
-echo -e "  Mise à jour : ${CYAN}sudo ./update.sh${NC}"
+echo -e "  Mise à jour : ${CYAN}Administration → Mises à jour${NC}, ou ${CYAN}sudo ./update.sh${NC}"
 echo -e "${YELLOW}  Sauvegardez le fichier .env (secrets). Ne le commitez jamais.${NC}"
 echo ""

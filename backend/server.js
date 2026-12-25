@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const db = require('./db');
 const fs = require('fs');
 const path = require('path');
+const maj = require('./services/mises-a-jour');
 
 // ── CORS : jamais de joker implicite ─────────────────────────
 // Sans ALLOWED_ORIGIN, aucun en-tête CORS n'est émis : l'application (même
@@ -63,12 +64,15 @@ app.get('/rpg/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
+app.get('/rpg/api/version', (req, res) => res.json({ version: maj.VERSION }));
+
 // ── Routes ───────────────────────────────────────────────────
 app.use('/rpg/api/auth',       require('./routes/auth'));
 app.use('/rpg/api/campaigns',  require('./routes/campaigns'));
 app.use('/rpg/api/campaigns/:id/characters', require('./routes/characters'));
 app.use('/rpg/api/campaigns/:id/maps',       require('./routes/maps'));
 app.use('/rpg/api/upload',                   require('./routes/upload'));
+app.use('/rpg/api/admin/updates',                require('./routes/updates'));
 app.use('/rpg/api/admin',                    require('./routes/admin'));
 app.use('/rpg/api/account',                  require('./routes/account'));
 app.use('/rpg/api/macros',                   require('./routes/macros'));
@@ -121,4 +125,5 @@ const PORT = process.env.PORT || 8007;
 server.listen(PORT, async () => {
   console.log(`[RPG] Serveur démarré sur le port ${PORT}`);
   await initDB();
+  maj.planifier(io);
 });

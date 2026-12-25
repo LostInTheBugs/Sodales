@@ -47,6 +47,8 @@ frontend/maps/*.jpg
 frontend/maps/*.png
 frontend/.assets-version
 backups/
+backups-maj/
+data/
 
 # ── Fichiers de travail internes — jamais publiés ──────────────
 claude/

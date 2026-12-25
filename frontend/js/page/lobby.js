@@ -397,6 +397,9 @@ let spellItems = [];
     if (user.is_admin || user.tier === 'admin') {
       document.getElementById('adminLink').style.display = '';
       document.getElementById('adminSep').style.display = '';
+      apiFetch('/admin/updates').then((e) => {
+        if (e.nouvelles.length) document.getElementById('adminLink').textContent = `🛡 Administration · mise à jour ${e.nouvelles[0].version}`;
+      }).catch(() => {});
     }
     // Masquer le bouton création campagne si le tier est insuffisant
     if (user.tier === 'player') {

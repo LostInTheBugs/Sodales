@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # ═══════════════════════════════════════════════════════════════
 #  Sodales — Sauvegarde (base de données + fichiers uploadés)
-#  Usage : ./backup.sh        (planifiable en cron)
+#  Usage : ./backup.sh                (planifiable en cron)
+#          ./backup.sh --base-seule   (sans les fichiers uploadés)
 #
 #  Crée backups/<horodatage>/ contenant :
 #    - db.dump        base complète (format pg_dump -Fc, restaurable)
@@ -25,6 +26,7 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 DEST="$BACKUP_DIR/$STAMP"
 
 mkdir -p "$DEST"
+chmod 700 "$BACKUP_DIR"   # contient les comptes et les messages
 
 # ── 1. Base de données ────────────────────────────────────────
 if docker inspect rpg-db >/dev/null 2>&1; then
@@ -34,14 +36,19 @@ if docker inspect rpg-db >/dev/null 2>&1; then
 elif [[ -n "${DATABASE_URL:-}" ]]; then
   command -v pg_dump >/dev/null 2>&1 || err "pg_dump introuvable (installez postgresql-client)."
   info "Sauvegarde PostgreSQL (DATABASE_URL)…"
-  pg_dump -Fc "$DATABASE_URL" > "$DEST/db.dump"
+  # host.docker.internal n'existe que dans les conteneurs
+  pg_dump -Fc "${DATABASE_URL/@host.docker.internal/@localhost}" > "$DEST/db.dump"
   DB_SRC="DATABASE_URL"
 else
   err "Aucune base trouvée : conteneur rpg-db absent et DATABASE_URL non défini (sourcez .env)."
 fi
 
+[[ -s "$DEST/db.dump" ]] || err "Sauvegarde de la base vide."
+
 # ── 2. Fichiers uploadés ──────────────────────────────────────
-if [[ -d frontend/uploads ]]; then
+if [[ "${1:-}" == "--base-seule" ]]; then
+  info "Fichiers uploadés non sauvegardés (--base-seule)."
+elif [[ -d frontend/uploads ]]; then
   info "Archive des fichiers uploadés…"
   tar czf "$DEST/uploads.tar.gz" -C frontend uploads
 else
@@ -55,7 +62,7 @@ fi
   echo "date=$STAMP"
   echo "db_source=$DB_SRC"
   echo "db_taille=$(stat -c%s "$DEST/db.dump" 2>/dev/null || stat -f%z "$DEST/db.dump")"
-  echo "uploads_taille=$(stat -c%s "$DEST/uploads.tar.gz" 2>/dev/null || stat -f%z "$DEST/uploads.tar.gz")"
+  [[ -f "$DEST/uploads.tar.gz" ]] && echo "uploads_taille=$(stat -c%s "$DEST/uploads.tar.gz" 2>/dev/null || stat -f%z "$DEST/uploads.tar.gz")" || true
 } > "$DEST/manifest.txt"
 
 # ── 4. Rétention ──────────────────────────────────────────────

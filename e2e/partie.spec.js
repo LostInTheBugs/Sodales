@@ -276,6 +276,12 @@ test('administration : connexion au clavier, réservée à l\'administrateur', a
   await expect(joueur.locator('#loginErr')).toContainText('réservé aux administrateurs');
   await connecter(mj, MJ);
   await expect(mj.locator('#st-users')).toHaveText('2');
+  await mj.click('#navMaj');
+  await expect(mj.locator('#majVersion')).toHaveText(/^\d{4}\.\d{2}\.\d{3}/);
+  await mj.locator('#majPanneau select').selectOption('86400');
+  await mj.reload();
+  await mj.click('#navMaj');
+  await expect(mj.locator('#majPanneau select')).toHaveValue('86400'); // dossier partagé inscriptible
 });
 
 test('les autres pages s\'affichent sans erreur', async () => {

@@ -59,6 +59,12 @@ jobs:
         run: |
           sudo WEB_CHOICE=3 DB_CHOICE=1 ./install.sh
           sudo chown "$USER" .env
+      - name: Applicateur des mises à jour (minuterie systemd)
+        run: |
+          systemctl is-active sodales-maj.timer
+          for i in $(seq 30); do [ -s data/maj/etat/applicateur.json ] && break; sleep 2; done
+          cat data/maj/etat/applicateur.json
+          systemctl show sodales-maj.service -p Result | grep -x Result=success
       - name: Navigateur
         working-directory: e2e
         run: |
