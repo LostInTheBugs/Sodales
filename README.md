@@ -144,7 +144,7 @@ docker compose logs -f rpg
 
 ## Version
 
-Current version: **2026.12.004**
+Current version: **2026.12.005**
 
 [Release notes and GitHub releases](https://github.com/LostInTheBugs/Sodales/releases)
 

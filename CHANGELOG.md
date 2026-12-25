@@ -2,6 +2,12 @@
 
 All notable changes to Sodales are documented in this file.
 
+## 2026.12.005 (2026-12-25)
+
+### Maintenance
+- `helmet` 9.0.0 (security headers sent by the API are unchanged), `socket.io` 4.8.4.
+- Browser tests: Playwright 1.66.1.
+
 ## 2026.12.004 (2026-12-25)
 
 ### Fixes — game table
