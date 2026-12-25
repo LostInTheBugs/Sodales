@@ -501,8 +501,8 @@ function audioFadeOut(duration, callback) {
 }
 
 // ── Lecteur audio fichier ─────────────────────────────────────
-ACT.selectAudioTrackRow = (url, name, ev) => {
-  if (!ev.target.closest('.audio-track-add,.audio-track-del')) selectAudioTrack('file', null, url, name);
+ACT.selectAudioTrackRow = (el, ev) => {
+  if (!ev.target.closest('.audio-track-add,.audio-track-del')) selectAudioTrack('file', null, el.dataset.url, el.dataset.name);
 };
 ACT.renameCustomTrackGm = (idx) => { if (myRole === 'gm') renameCustomTrack(idx); };
 ACT.setCrossfade = function () {
@@ -835,8 +835,8 @@ function renderCustomTracks() {
       <button class="audio-track-add" data-act="queueFromEl" data-a='["$el"]' data-url="${esc(safeUrl)}" data-name="${esc(safeName)}" title="Ajouter à la file">＋</button>
       <button class="audio-track-del" data-act="deleteCustomTrack" data-a='[${idx}, "$event"]' title="Supprimer">🗑</button>` : '';
     return `<div class="audio-track-row" data-id="${esc(t.url)}"
-      data-act="selectAudioTrackRow" data-url="${esc(safeUrl)}" data-name="${esc(safeName)}"
-      data-act="renameCustomTrackGm" data-a='[${idx}]'>
+      data-act="selectAudioTrackRow" data-a='["$el"]' data-url="${esc(safeUrl)}" data-name="${esc(safeName)}"
+      data-dbl="renameCustomTrackGm" data-dbl-a='[${idx}]'>
       <span class="audio-track-icon">🎵</span>
       <span class="audio-track-name" title="Double-clic pour renommer">${esc(t.name)}</span>
       ${gmBtns}

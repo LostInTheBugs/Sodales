@@ -73,12 +73,12 @@ CHANGED=$(git diff --name-only "${COMMIT_BEFORE}..origin/${BRANCH}")
 BACKEND_CHANGED=false
 FRONTEND_CHANGED=false
 SCHEMA_CHANGED=false
-MAPS_CHANGED=false
+COMPOSE_CHANGED=false
 
 echo "$CHANGED" | grep -q "^backend/"      && BACKEND_CHANGED=true
 echo "$CHANGED" | grep -q "^frontend/"     && FRONTEND_CHANGED=true
 echo "$CHANGED" | grep -q "^backend/migrations/" && SCHEMA_CHANGED=true
-echo "$CHANGED" | grep -q "^frontend/maps/" && MAPS_CHANGED=true
+echo "$CHANGED" | grep -q "^docker-compose.yml" && COMPOSE_CHANGED=true
 
 echo -e "  Backend  : $($BACKEND_CHANGED  && echo "${YELLOW}modifié${NC}" || echo "inchangé")"
 echo -e "  Frontend : $($FRONTEND_CHANGED && echo "${YELLOW}modifié${NC}" || echo "inchangé")"
@@ -100,7 +100,8 @@ if [ -f fetch-assets.sh ]; then
 fi
 
 # ── 7. Nouvelles cartes par défaut ────────────────────────────
-if $MAPS_CHANGED && [[ -d frontend/maps ]]; then
+# (livrées avec les médias, hors git)
+if [[ -d frontend/maps ]]; then
   COPIED=0
   for f in frontend/maps/*.jpg frontend/maps/*.png; do
     [[ -f "$f" ]] || continue
@@ -110,23 +111,18 @@ if $MAPS_CHANGED && [[ -d frontend/maps ]]; then
   [[ $COPIED -gt 0 ]] && success "${COPIED} nouvelle(s) carte(s) par défaut ajoutée(s)."
 fi
 
-# ── 8. Migrations de base de données ──────────────────────────
-if $SCHEMA_CHANGED; then
-  info "Application des migrations de base de données..."
-  # Le runner (backend/migrations/run.js) applique les fichiers NNN_*.sql non
-  # encore appliqués : idempotent, sérialisé par verrou, compatible bases
-  # existantes. Le serveur l'exécute aussi à chaque démarrage.
-  docker compose exec -T rpg node migrations/run.js 2>/dev/null \
-    && success "Base à jour." \
-    || warn "Migrations non appliquées maintenant — elles s'appliqueront au prochain démarrage du serveur."
-fi
+# Le backend tourne en utilisateur « node » (uid 1000)
+mkdir -p frontend/uploads && chown -R 1000:1000 frontend/uploads
+
+# ── 8. Migrations ─────────────────────────────────────────────
+# Appliquées par le nouveau backend à son démarrage (l'étape 9 attend qu'il soit prêt).
 
 # ── 9. Redémarrage sélectif ───────────────────────────────────
-if $BACKEND_CHANGED; then
+if $BACKEND_CHANGED || $COMPOSE_CHANGED; then
   info "Rebuild et redémarrage du backend..."
-  docker compose up -d --build rpg
+  docker compose up -d --build
   # Attendre que le backend soit prêt
-  MAX=20; i=0
+  MAX=60; i=0
   until docker compose exec -T rpg wget -qO- "http://localhost:${RPG_PORT}/rpg/api/health" &>/dev/null; do
     sleep 2; i=$((i+1))
     [[ $i -ge $MAX ]] && error "Le backend ne répond pas. Vérifiez : docker compose logs rpg"
@@ -138,16 +134,28 @@ elif ! docker compose ps rpg | grep -q "running\|Up"; then
   docker compose up -d rpg
 fi
 
-if $FRONTEND_CHANGED; then
-  # Le frontend est servi directement depuis ./frontend/ — pas de rebuild.
-  # Si nginx intégré, recharger la config si elle a changé.
-  if [[ "$COMPOSE_PROFILES" == *nginx* ]]; then
-    docker compose exec -T nginx-rpg nginx -s reload 2>/dev/null \
-      && success "Nginx rechargé." || true
-  else
-    success "Frontend mis à jour (servi directement depuis ./frontend/)."
-    info "Si votre proxy cache les fichiers statiques, videz le cache."
+# ── 9bis. nginx intégré ───────────────────────────────────────
+# default.conf est généré : le refaire si le modèle a changé, avec retour en
+# arrière si nginx refuse la nouvelle version.
+if [[ ",${COMPOSE_PROFILES:-}," == *,nginx,* ]]; then
+  if [[ -f nginx/default.conf && -n "${DOMAIN:-}" ]] && echo "$CHANGED" | grep -q "^nginx/"; then
+    cp nginx/default.conf nginx/default.conf.precedent
+    ./nginx/generer.sh default.conf.template "$DOMAIN" "${RPG_PORT:-8007}"
+    if ! docker compose exec -T nginx nginx -t; then
+      cat nginx/default.conf.precedent > nginx/default.conf
+      warn "Nouvelle configuration nginx refusée : l'ancienne est conservée."
+    fi
   fi
+  docker compose exec -T nginx nginx -s reload && success "Nginx rechargé." || warn "Nginx non rechargé."
+  if grep -qs "nginx-rpg" /etc/cron.d/sodales-certbot; then
+    printf '%s\n' "# Renouvellement Let's Encrypt — Sodales" \
+      "0 3,15 * * * root bash ${SCRIPT_DIR}/scripts/renouveler-certificats.sh >> /var/log/certbot-renew.log 2>&1" \
+      > /etc/cron.d/sodales-certbot
+    success "Renouvellement des certificats réparé (cron)."
+  fi
+elif $FRONTEND_CHANGED; then
+  success "Frontend mis à jour (servi directement depuis ./frontend/)."
+  info "Si votre proxy cache les fichiers statiques, videz le cache."
 fi
 
 # ── 10. Résumé ────────────────────────────────────────────────

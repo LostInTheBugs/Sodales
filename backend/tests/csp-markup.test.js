@@ -18,7 +18,7 @@ const path = require('node:path');
 const FE = path.join(__dirname, '..', '..', 'frontend');
 const ELEMENT_FIRST = new Set([
   'hideSelf', 'hideSelfShowNext', 'parentFallback', 'removeClassSelf',
-  'removeParent', 'removeClosest', 'hoverBgIn', 'hoverBgOut',
+  'removeParent', 'removeClosest',
 ]);
 
 function fichiers(dir, ext, out = []) {

@@ -370,8 +370,7 @@ function renderImportMenu() {
   const m = document.getElementById('importMenu');
   m.innerHTML = PRESET_TABLES.map((t, i) => `
     <div style="padding:.35rem .6rem;cursor:pointer;border-radius:5px;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
-         data-act="hoverBgIn" data-act-out="hoverBgOut"
-         data-act="importPreset" data-a='[${i}]'>
+         class="import-row" data-act="importPreset" data-a='[${i}]'>
       ${esc(t.name)}
     </div>
   `).join('');

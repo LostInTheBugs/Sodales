@@ -95,7 +95,6 @@
     'onCombatAtkSelect',
     'onComboSel',
     'onLobbyComboSel',
-    'onSlotChange',
     'onTkCharChange',
     'openAddCombatant',
     'openBgModal',

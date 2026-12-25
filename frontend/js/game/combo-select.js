@@ -209,19 +209,7 @@ function openCharSheetModal() {
 
   // Sorts
   const spells = char.spells || {};
-  const slotsEl = document.getElementById('mcs-slots');
-  slotsEl.innerHTML = [1,2,3,4,5,6,7,8,9].map(lvl => {
-    const maxVal = (spells.slots||{})[lvl] || 0;
-    const usedVal = (spells.slots_used||{})[lvl] || 0;
-    return `<div class="slot-box" title="Clic long pour reset les utilisés" data-act="setValueById" data-a='["mcs-slot-used-${lvl}", 0]'>
-      <label>Niv. ${lvl}</label>
-      <div class="slot-box-inputs">
-        <input type="number" id="mcs-slot-used-${lvl}" min="0" max="9" value="${esc(usedVal)}" title="Emplacements utilisés" style="color:var(--danger)"/>
-        <span>/</span>
-        <input type="number" id="mcs-slot-${lvl}" min="0" max="9" value="${esc(maxVal)}" title="Emplacements maximum"/>
-      </div>
-    </div>`;
-  }).join('');
+  renderSpellSlots(spells);
   const spellList = document.getElementById('mcs-spells');
   spellList.innerHTML = '';
   (spells.list || []).forEach(sp => addSpellRow(sp.name, sp.level));
@@ -272,4 +260,22 @@ function updateStatMod(key) {
   const val = parseInt(document.getElementById(`mcs-stat-${key}`).value) || 10;
   const mod = Math.floor((val - 10) / 2);
   document.getElementById(`mcs-mod-${key}`).textContent = `${mod>=0?'+':''}${mod}`;
+}
+
+/** Emplacements de sorts de la fiche (ouverture, puis montée de niveau fiche ouverte). */
+function renderSpellSlots(spells) {
+  const slotsEl = document.getElementById('mcs-slots');
+  if (!slotsEl) return;
+  slotsEl.innerHTML = [1,2,3,4,5,6,7,8,9].map(lvl => {
+    const maxVal = (spells.slots||{})[lvl] || 0;
+    const usedVal = (spells.slots_used||{})[lvl] || 0;
+    return `<div class="slot-box" title="Double-clic : remettre à zéro les utilisés" data-on="dblclick" data-act="setValueById" data-a='["mcs-slot-used-${lvl}", 0]'>
+      <label>Niv. ${lvl}</label>
+      <div class="slot-box-inputs">
+        <input type="number" id="mcs-slot-used-${lvl}" min="0" max="9" value="${esc(usedVal)}" title="Emplacements utilisés" style="color:var(--danger)"/>
+        <span>/</span>
+        <input type="number" id="mcs-slot-${lvl}" min="0" max="9" value="${esc(maxVal)}" title="Emplacements maximum"/>
+      </div>
+    </div>`;
+  }).join('');
 }

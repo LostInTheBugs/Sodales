@@ -117,19 +117,8 @@ function initLevelUpSocket() {
   });
 }
 
-// Helper: peupler les emplacements de sorts dans la fiche (réutilise logique existante)
+// Les emplacements affichés doivent garder les mêmes champs que ceux lus à
+// l'enregistrement de la fiche : même fonction que l'ouverture.
 function populateMCSSpells(char) {
-  const spells = char?.spells || {};
-  const slotsEl = document.getElementById('mcs-slots');
-  if (!slotsEl) return;
-  slotsEl.innerHTML = [1,2,3,4,5,6,7,8,9].map(lvl => {
-    const maxVal  = (spells.slots||{})[lvl] || 0;
-    const usedVal = (spells.slots_used||{})[lvl] || 0;
-    return `<div class="slot-box"><label>Niv ${lvl}</label>
-      <div class="slot-box-inputs">
-        <input type="number" min="0" max="${esc(maxVal)}" value="${esc(usedVal)}" data-slot-used="${lvl}" data-act="onSlotChange" data-a='["$el", ${lvl}, "used"]'/>
-        <span>/</span>
-        <input type="number" min="0" max="9" value="${esc(maxVal)}" data-slot-max="${lvl}" data-act="onSlotChange" data-a='["$el", ${lvl}, "max"]'/>
-      </div></div>`;
-  }).join('');
+  renderSpellSlots(char?.spells || {});
 }

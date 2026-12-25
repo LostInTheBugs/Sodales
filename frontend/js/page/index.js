@@ -1,13 +1,14 @@
 /* Sodales — logique de page extraite de index.html (CSP : plus de script inline) */
 // ── CAPTCHA ──────────────────────────────────────────────────
-let _captchaAnswer = 0;
+// Une réponse par formulaire : partagée, celle de l'inscription écrasait celle de la connexion.
+const _captchaAnswer = {};
 
 function buildCaptcha(containerId) {
   const a = Math.floor(Math.random() * 9) + 2; // 2-10
   const b = Math.floor(Math.random() * 9) + 2; // 2-10
   const ops = ['+', '×'];
   const op = ops[Math.floor(Math.random() * ops.length)];
-  _captchaAnswer = op === '+' ? a + b : a * b;
+  _captchaAnswer[containerId] = op === '+' ? a + b : a * b;
   const el = document.getElementById(containerId);
   if (!el) return;
   // Generate a small canvas with the operation
@@ -47,9 +48,9 @@ function buildCaptcha(containerId) {
   el.appendChild(refreshBtn);
 }
 
-function validateCaptcha(inputId) {
+function validateCaptcha(inputId, containerId) {
   const val = parseInt(document.getElementById(inputId)?.value);
-  return val === _captchaAnswer;
+  return val === _captchaAnswer[containerId];
 }
 
 // Rediriger si déjà connecté
@@ -79,7 +80,7 @@ function hideAlert() {
 
 async function doLogin(e) {
   e.preventDefault(); hideAlert();
-  if (!validateCaptcha('l-captcha')) { showAlert('CAPTCHA incorrect, veuillez réessayer.'); buildCaptcha('loginCaptcha'); document.getElementById('l-captcha').value = ''; return; }
+  if (!validateCaptcha('l-captcha', 'loginCaptcha')) { showAlert('CAPTCHA incorrect, veuillez réessayer.'); buildCaptcha('loginCaptcha'); document.getElementById('l-captcha').value = ''; return; }
   const btn = document.getElementById('btn-login');
   btn.disabled = true; btn.textContent = 'Connexion…';
   try {
@@ -98,7 +99,7 @@ async function doLogin(e) {
 
 async function doRegister(e) {
   e.preventDefault(); hideAlert();
-  if (!validateCaptcha('r-captcha')) { showAlert('CAPTCHA incorrect, veuillez réessayer.'); buildCaptcha('registerCaptcha'); document.getElementById('r-captcha').value = ''; return; }
+  if (!validateCaptcha('r-captcha', 'registerCaptcha')) { showAlert('CAPTCHA incorrect, veuillez réessayer.'); buildCaptcha('registerCaptcha'); document.getElementById('r-captcha').value = ''; return; }
   const btn = document.getElementById('btn-register');
   btn.disabled = true; btn.textContent = 'Création…';
   try {

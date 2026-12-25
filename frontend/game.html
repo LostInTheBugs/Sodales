@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="/favicon.png?v=2026.09.001"/>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2026.09.001"/>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet"/>
-<script src="/js/csp-actions.js?v=3"></script>
+<script src="/js/csp-actions.js?v=4"></script>
 <script src="/js/esc.js?v=1"></script>
   <script src="/js/vendor/qrcode.min.js?v=2"></script>
   <script src="/js/vendor/three.min.js?v=1"></script>
@@ -905,6 +905,7 @@ body.table-mode .zone-subtoolbar{display:none !important;}
 .table-mode #tableOverlay .qr-wrap:hover{opacity:1;}
 .table-mode #tableOverlay .lock-info{opacity:.3;transition:.3s;}
 .table-mode #tableOverlay .lock-info:hover{opacity:1;}
+.import-row:hover{background:var(--surface2)}
 </style>
 </head>
 <body>
@@ -946,7 +947,7 @@ body.table-mode .zone-subtoolbar{display:none !important;}
             </div>
           </div>
           <div class="hp-bar-wrap">
-            <div class="hp-label"><span>PV</span><span><input type="number" id="hpCurrent" min="0" style="width:40px;padding:0;background:none;border:none;color:var(--accent);font-size:.82rem;text-align:right;" data-act="updateHP"> / <span id="hpMax">—</span></span></div>
+            <div class="hp-label"><span>PV</span><span><input type="number" id="hpCurrent" min="0" style="width:40px;padding:0;background:none;border:none;color:var(--accent);font-size:.82rem;text-align:right;" data-on="change" data-act="updateHP"> / <span id="hpMax">—</span></span></div>
             <div class="hp-bar"><div class="hp-fill" id="hpFill" style="width:100%"></div></div>
           </div>
           <div class="ac-spd">
@@ -1222,7 +1223,7 @@ body.table-mode .zone-subtoolbar{display:none !important;}
     </div>
     <div class="chat-input-area">
       <div class="chat-input-row">
-        <textarea class="chat-input" id="chatInput" rows="2" placeholder="Message… · /w pseudo pour chuchoter" data-act="chatKeydown" data-a='["$event"]'></textarea>
+        <textarea class="chat-input" id="chatInput" rows="2" placeholder="Message… · /w pseudo pour chuchoter" data-on="keydown" data-act="chatKeydown" data-a='["$event"]'></textarea>
         <button class="chat-send" data-act="sendChat">➤</button>
       </div>
     </div>
@@ -1933,11 +1934,11 @@ body.table-mode .zone-subtoolbar{display:none !important;}
 <script src="/js/dice-styles.js?v=1"></script>
 <script src="/js/api.js?v=2"></script>
 <script src="/js/game/char-sidebar.js?v=3"></script>
-<script src="/js/game/chat.js?v=4"></script>
+<script src="/js/game/chat.js?v=5"></script>
 <script src="/js/game/dice.js?v=2"></script>
 <script src="/js/game/token-creator.js?v=2"></script>
 <script src="/js/game/npc-library.js?v=3"></script>
-<script src="/js/game/combo-select.js?v=3"></script>
+<script src="/js/game/combo-select.js?v=4"></script>
 <script src="/js/game/sheet-rules.js?v=4"></script>
 <script src="/js/game/map-extras.js?v=2"></script>
 <script src="/js/game/token-render.js?v=3"></script>
@@ -1951,14 +1952,14 @@ body.table-mode .zone-subtoolbar{display:none !important;}
 <script src="/js/game/map-vision.js?v=3"></script>
 <script src="/js/game/map-settings.js?v=4"></script>
 <script src="/js/game/socket-events.js?v=4"></script>
-<script src="/js/game/audio-player.js?v=4"></script>
+<script src="/js/game/audio-player.js?v=5"></script>
 <script src="/js/game/map-presets.js?v=3"></script>
 <script src="/js/game/combat-tracker.js?v=4"></script>
 <script src="/js/game/item-picker.js?v=3"></script>
 <script src="/js/game/gm-tools.js?v=2"></script>
-<script src="/js/game/socket-listeners.js?v=3"></script>
+<script src="/js/game/socket-listeners.js?v=4"></script>
 <script src="/js/game/core.js?v=3"></script>
-  <script src="/js/csp-registry.js?v=2"></script>
+  <script src="/js/csp-registry.js?v=3"></script>
 
 <!-- ══════════════════════════════════════════════════════ -->
 <!-- SPELL PICKER MODAL                                      -->

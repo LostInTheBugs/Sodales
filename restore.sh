@@ -54,6 +54,7 @@ if [[ -f "$SRC/uploads.tar.gz" ]]; then
   info "Restauration des fichiers uploadés…"
   mkdir -p frontend/uploads
   tar xzf "$SRC/uploads.tar.gz" -C frontend --no-same-owner
+  chown -R 1000:1000 frontend/uploads 2>/dev/null || true   # utilisateur du backend
   ok "Fichiers restaurés."
 fi
 

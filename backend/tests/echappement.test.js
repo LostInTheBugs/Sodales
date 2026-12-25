@@ -84,7 +84,7 @@ test('un événement « error » ne déclenche que les replis d\'image', () => {
   const appels = [];
   for (const nom of ['goto', 'hideSelf']) window.CSP_ACT[nom] = () => { appels.push(nom); };
   for (const nom of ['goto', 'hideSelf']) {
-    const el = { getAttribute: (a) => (a === 'data-act' ? nom : null), hasAttribute: () => false };
+    const el = { tagName: 'IMG', getAttribute: (a) => (a === 'data-act' ? nom : null), hasAttribute: () => false };
     el.closest = () => el;
     ecoute.error({ type: 'error', target: el });
   }

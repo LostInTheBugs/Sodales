@@ -1,6 +1,7 @@
 # Profils disponibles (combinables) :
 #   db    — PostgreSQL intégré
-#   nginx — nginx + certbot intégrés
+#   nginx — nginx + certbot intégrés (domaine, HTTPS)
+#   http  — nginx intégré en HTTP simple (réseau local, essai)
 #
 # Exemples :
 #   COMPOSE_PROFILES=db,nginx  docker compose up -d  (tout intégré)
@@ -62,10 +63,15 @@ services:
       DATABASE_URL: "${DATABASE_URL}"
       JWT_SECRET: "${JWT_SECRET}"
       PORT: "${RPG_PORT:-8007}"
-      ALLOWED_ORIGIN: "${ALLOWED_ORIGIN}"
+      ALLOWED_ORIGIN: "${ALLOWED_ORIGIN:-}"
+      TRUST_PROXY: "${TRUST_PROXY:-1}"
+      SETUP_CODE: "${SETUP_CODE:-}"
       UPLOAD_DIR: "/app/uploads"
     volumes:
       - ./frontend/uploads:/app/uploads
+    # PostgreSQL installé sur l'hôte : joignable sous host.docker.internal
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     # Durcissement : racine en lecture seule (seul le volume d'uploads est
     # inscriptible), capacités noyau retirées, pas d'escalade de privilèges,
     # /tmp en mémoire. L'image tourne déjà en utilisateur « node ».
@@ -102,6 +108,28 @@ services:
       - ./certbot/www:/var/www/certbot:ro
       - ./certbot/conf:/etc/letsencrypt:ro
       - nginx-logs:/var/log/nginx
+    depends_on:
+      - rpg
+    networks: [sodales]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    mem_limit: 256m
+    cpus: 1
+
+  # ── Accès HTTP simple (sans domaine ni certificat) ─────────
+  web:
+    profiles: [http]
+    image: nginx:1.27-alpine
+    container_name: web-rpg
+    restart: unless-stopped
+    ports:
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:80"
+    environment:
+      RPG_PORT: "${RPG_PORT:-8007}"
+    volumes:
+      - ./nginx/http.template:/etc/nginx/templates/default.conf.template:ro
+      - ./frontend:/usr/share/nginx/html:ro
     depends_on:
       - rpg
     networks: [sodales]

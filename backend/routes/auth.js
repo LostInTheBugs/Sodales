@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
+const crypto = require('crypto');
 const db = require('../db');
 const { generateToken } = require('../middleware/auth');
 
@@ -63,6 +64,37 @@ function getLockDuration(attempts) {
   return rule ? rule.minutes : 0;
 }
 
+// ── Premier compte ────────────────────────────────────────────
+// L'inscription exige le code d'un membre : sur une installation neuve, il n'y
+// en a pas. SETUP_CODE (généré par install.sh) crée le premier compte, qui est
+// administrateur. Il ne sert plus dès qu'un compte existe.
+function estCodeInstallation(code) {
+  const attendu = (process.env.SETUP_CODE || '').trim().toUpperCase();
+  if (attendu.length < 8) return false;
+  const h = (v) => crypto.createHash('sha256').update(v).digest();
+  return crypto.timingSafeEqual(h(code.trim().toUpperCase()), h(attendu));
+}
+
+async function creerPremierCompte({ username, email, hash }) {
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE'); // deux inscriptions simultanées
+    const r = await client.query(
+      `INSERT INTO users (username, email, password_hash, is_admin, tier)
+       SELECT $1, $2, $3, TRUE, 'admin' WHERE NOT EXISTS (SELECT 1 FROM users)
+       RETURNING id, username, email, invite_code, is_admin, tier, created_at`,
+      [username, email, hash]);
+    await client.query('COMMIT');
+    return r.rows[0] || null;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 // ── POST /rpg/api/auth/register ───────────────────────────────
 router.post('/register', registerLimiter, checkHoneypot, async (req, res) => {
   const { username, email, password, invite_code } = req.body;
@@ -84,6 +116,15 @@ router.post('/register', registerLimiter, checkHoneypot, async (req, res) => {
       'SELECT id, username FROM users WHERE upper(invite_code) = upper($1)',
       [invite_code.trim()]
     );
+    if (!inviterResult.rows[0] && estCodeInstallation(invite_code)) {
+      const premier = await creerPremierCompte({
+        username: username.trim(), email: email.toLowerCase().trim(), hash: await bcrypt.hash(password, 12),
+      });
+      if (premier) {
+        console.info(`[AUTH] Premier compte (administrateur) créé : ${premier.username} depuis ${req.ip}`);
+        return res.status(201).json({ user: premier, token: generateToken(premier) });
+      }
+    }
     if (!inviterResult.rows[0])
       return res.status(400).json({ error: 'Code d\'invitation invalide ou inexistant' });
 

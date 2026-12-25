@@ -11,6 +11,7 @@
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { Client } = require('pg');
 const { Pool } = require('pg');
@@ -80,20 +81,21 @@ describe('Migrations — base existante sans historique (baseline)', () => {
 });
 
 describe('Migrations — échec d\'une migration', () => {
-  let db, extra;
+  let db, dir;
   before(async () => {
     db = await freshDb('echec');
-    // migration volontairement cassée (sera supprimée après le test)
-    extra = path.join(MIGRATIONS_DIR, '999_migration_cassee.sql');
-    fs.writeFileSync(extra, 'CREATE TABLE IF NOT EXISTS ok_table (id int);\nSELECT * FROM table_inexistante;');
+    // copie du dossier, plus une migration volontairement cassée
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sodales-mig-'));
+    for (const f of lister()) fs.copyFileSync(path.join(MIGRATIONS_DIR, f), path.join(dir, f));
+    fs.writeFileSync(path.join(dir, '999_migration_cassee.sql'), 'CREATE TABLE IF NOT EXISTS ok_table (id int);\nSELECT * FROM table_inexistante;');
   });
   after(async () => {
-    try { fs.unlinkSync(extra); } catch { /* déjà retirée */ }
+    fs.rmSync(dir, { recursive: true, force: true });
     await dropDb(db.name, db.pool);
   });
 
   test('rien n\'est enregistré et la transaction est annulée', async () => {
-    await assert.rejects(() => runMigrations(db.pool, silence), /999_migration_cassee/);
+    await assert.rejects(() => runMigrations(db.pool, { ...silence, dir }), /999_migration_cassee/);
     const v = await db.pool.query('SELECT version FROM schema_migrations');
     assert.ok(!v.rows.some((x) => x.version.startsWith('999')), '999 ne doit pas être enregistrée');
     // la table intermédiaire de la migration cassée ne doit pas exister (rollback)

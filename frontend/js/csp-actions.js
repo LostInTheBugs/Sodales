@@ -9,6 +9,10 @@
  *   data-stop               → event.stopPropagation() avant l'action
  *   data-prevent            → event.preventDefault() avant l'action
  *   data-key="Enter"        → n'exécute (keydown) que pour cette touche
+ *   data-on="change"        → événement écouté, s'il diffère du défaut :
+ *                             formulaire = submit, image = error, liste/fichier/case = change,
+ *                             champ de saisie = input, tout le reste = click
+ *   data-dbl / data-dbl-a   → action et arguments du double-clic
  * Chargé en premier sur chaque page.
  */
 (function () {
@@ -45,21 +49,6 @@
         ? currentUser.username[0].toUpperCase() : '?';
     }
   };
-  ACT.setValueById = (id, v) => { const n = document.getElementById(id); if (n) n.value = v; };
-  ACT.requestSubmitById = (id) => { const n = document.getElementById(id); if (n) n.requestSubmit(); };
-  ACT.showInviteToggle = () => {
-    if (typeof window.showInviteCode === 'function') window.showInviteCode();
-    if (typeof window.toggleDropdown === 'function') window.toggleDropdown();
-  };
-  ACT.avatarFallback = function () {
-    if (this.parentElement) {
-      this.parentElement.innerHTML = (window.currentUser && currentUser.username)
-        ? currentUser.username[0].toUpperCase() : '?';
-    }
-  };
-  ACT.hoverBgIn = (el) => { el.dataset._bg = el.style.background; el.style.background = 'var(--surface2)'; };
-  ACT.hoverBgOut = (el) => { el.style.background = el.dataset._bg || ''; };
-
   function resolve(token, el, ev) {
     if (typeof token === 'string') {
       if (token.indexOf('$fn:') === 0) return window[token.slice(4)];
@@ -85,42 +74,61 @@
   // suffirait à déclencher n'importe quelle action.
   const ERROR_ACTIONS = new Set(['hideSelf', 'hideSelfShowNext', 'parentFallback', 'avatarFallback']);
 
-  function run(el, ev) {
-    if (ev.type === 'error' && !ERROR_ACTIONS.has(el.getAttribute('data-act'))) return;
+  // Un élément ne réagit qu'à SON événement. Sans ce filtre, tout ce qui se
+  // passait dans un formulaire (clic, frappe…) déclenchait sa soumission, et
+  // survoler un bouton suffisait à l'actionner.
+  function evenementDe(el) {
+    if (el.hasAttribute('data-on')) return el.getAttribute('data-on');
+    if (el.hasAttribute('data-key')) return 'keydown';
+    switch (el.tagName) {
+      case 'FORM': return 'submit';
+      case 'IMG': return 'error';
+      case 'SELECT': return 'change';
+      case 'TEXTAREA': return 'input';
+      case 'INPUT':
+        if (['file', 'checkbox', 'radio'].includes(el.type)) return 'change';
+        return ['button', 'submit', 'image', 'reset'].includes(el.type) ? 'click' : 'input';
+      default: return 'click';
+    }
+  }
+
+  // Élément concerné le plus proche, avec l'action et les arguments à utiliser.
+  function trouver(cible, type) {
+    if (!cible || !cible.closest) return null;
+    if (type === 'dblclick') {
+      const el = cible.closest('[data-dbl]');
+      if (el) return { el, nom: el.getAttribute('data-dbl'), args: el.getAttribute('data-dbl-a') };
+    }
+    for (let el = cible.closest('[data-act]'); el; el = el.parentElement && el.parentElement.closest('[data-act]')) {
+      if (evenementDe(el) === type) return { el, nom: el.getAttribute('data-act'), args: el.getAttribute('data-a') };
+    }
+    return null;
+  }
+
+  function run(ev) {
+    const t = trouver(ev.target, ev.type);
+    if (!t) return;
+    const { el, nom } = t;
+    if (ev.type === 'error' && !ERROR_ACTIONS.has(nom)) return;
     if (el.hasAttribute('data-self') && ev.target !== el) return;
     const key = el.getAttribute('data-key');
     if (key && ev.key !== key) return;
     if (el.hasAttribute('data-stop')) ev.stopPropagation();
     if (el.hasAttribute('data-prevent')) ev.preventDefault();
-    const name = (ev.type === 'mouseout' && el.hasAttribute('data-act-out'))
-      ? el.getAttribute('data-act-out')
-      : el.getAttribute('data-act');
-    if (name === null) return;
-    const fn = ACT[name];
-    if (typeof fn !== 'function') { console.warn('[CSP] action inconnue :', name); return; }
+    const fn = ACT[nom];
+    if (typeof fn !== 'function') { console.warn('[CSP] action inconnue :', nom); return; }
     let args = [];
-    const raw = el.getAttribute('data-a');
-    if (raw) {
-      try { args = JSON.parse(raw).map((t) => resolve(t, el, ev)); }
-      catch (e) { console.warn('[CSP] data-a invalide :', raw, e); }
+    if (t.args) {
+      try { args = JSON.parse(t.args).map((v) => resolve(v, el, ev)); }
+      catch (e) { console.warn('[CSP] arguments invalides :', t.args, e); }
     }
     const res = fn.apply(el, args.concat([ev]));
     if (res === false) ev.preventDefault();
   }
 
-  const TYPES = ['click', 'input', 'change', 'submit', 'keydown', 'keyup', 'dblclick',
-                 'mouseover', 'mouseout', 'contextmenu'];
-  TYPES.forEach((t) => document.addEventListener(t, (ev) => {
-    const el = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
-    if (el) run(el, ev);
-  }));
+  ['click', 'input', 'change', 'submit', 'keydown', 'dblclick']
+    .forEach((type) => document.addEventListener(type, run));
 
   // 'error' ne bulle pas → capture
-  window.addEventListener('error', (ev) => {
-    const el = ev.target;
-    if (el && el.closest) {
-      const host = el.closest('[data-act]');
-      if (host) run(host, ev);
-    }
-  }, true);
+  window.addEventListener('error', run, true);
 })();

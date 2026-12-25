@@ -21,19 +21,19 @@ const path = require('path');
 const MIGRATIONS_DIR = __dirname;
 const LOCK_ID = 774411; // identifiant arbitraire du verrou consultatif
 
-function lister() {
+function lister(dir = MIGRATIONS_DIR) {
   return fs
-    .readdirSync(MIGRATIONS_DIR)
+    .readdirSync(dir)
     .filter((f) => /^\d{3}_.+\.sql$/.test(f))
     .sort();
 }
 
-async function runMigrations(dbOrPool, { log = console.log } = {}) {
+async function runMigrations(dbOrPool, { log = console.log, dir = MIGRATIONS_DIR } = {}) {
   const pool = dbOrPool && typeof dbOrPool.connect === 'function' ? dbOrPool : dbOrPool?.pool;
   if (!pool || typeof pool.connect !== 'function') {
     throw new Error('runMigrations attend un Pool pg (ou un module exposant { pool })');
   }
-  const files = lister();
+  const files = lister(dir);
   if (!files.length) return { applied: [], baseline: false };
 
   // Un client dédié : le verrou consultatif et les transactions sont liés à
@@ -69,7 +69,7 @@ async function runMigrations(dbOrPool, { log = console.log } = {}) {
 
     for (const f of files) {
       if (done.has(f)) continue;
-      const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8');
+      const sql = fs.readFileSync(path.join(dir, f), 'utf8');
       log(`[DB] Application de ${f}…`);
       await client.query('BEGIN');
       try {

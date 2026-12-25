@@ -55,7 +55,13 @@ app.use((req, res, next) => {
 });
 
 // ── Health check ─────────────────────────────────────────────
-app.get('/rpg/api/health', (req, res) => res.json({ status: 'ok' }));
+// 503 tant que la base n'est pas joignable et migrée : installeurs et
+// superviseurs ne doivent pas croire l'application prête avant.
+let basePrete = false;
+app.get('/rpg/api/health', (req, res) => {
+  if (!basePrete) return res.status(503).json({ status: 'starting' });
+  res.json({ status: 'ok' });
+});
 
 // ── Routes ───────────────────────────────────────────────────
 app.use('/rpg/api/auth',       require('./routes/auth'));
@@ -82,17 +88,31 @@ app.use((err, req, res, next) => {
 });
 
 // ── Init DB ──────────────────────────────────────────────────
+// Base pas encore démarrée (premier lancement, redémarrage du serveur) : on
+// réessaie. Une migration en erreur, elle, arrête le processus : continuer
+// avec un schéma incomplet donnerait des erreurs incompréhensibles.
+const BASE_INJOIGNABLE = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET', 'EHOSTUNREACH', '57P03', '57P01', '53300']);
 async function initDB() {
   // Migrations numérotées (backend/migrations/NNN_*.sql) : idempotentes,
   // sérialisées par verrou consultatif, compatibles bases existantes.
   const { runMigrations } = require('./migrations/run');
-  try {
-    const { applied } = await runMigrations(db);
-    console.log(applied.length
-      ? `[DB] ${applied.length} migration(s) appliquée(s)`
-      : '[DB] Migrations à jour');
-  } catch (err) {
-    console.error('[DB] Erreur initialisation schéma:', err.message);
+  for (let essai = 1; ; essai++) {
+    try {
+      const { applied } = await runMigrations(db);
+      console.log(applied.length
+        ? `[DB] ${applied.length} migration(s) appliquée(s)`
+        : '[DB] Migrations à jour');
+      basePrete = true;
+      return;
+    } catch (err) {
+      const code = err.code || err.errors?.[0]?.code;
+      if (!BASE_INJOIGNABLE.has(code)) {
+        console.error('[DB] Erreur initialisation schéma:', err.message);
+        process.exit(1);
+      }
+      if (essai === 1 || essai % 10 === 0) console.warn(`[DB] Base injoignable (${code}), nouvel essai…`);
+      await new Promise((r) => setTimeout(r, Math.min(essai, 5) * 1000));
+    }
   }
 }
 

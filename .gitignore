@@ -12,6 +12,8 @@ frontend/uploads/
 
 # ── Nginx config générée (contient le domaine réel) ───────────
 nginx/default.conf
+nginx/default.conf.nouveau
+nginx/default.conf.precedent
 
 # ── Logs ──────────────────────────────────────────────────────
 *.log

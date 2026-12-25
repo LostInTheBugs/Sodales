@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="/favicon.png?v=2026.09.001"/>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2026.09.001"/>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet"/>
-<script src="/js/csp-actions.js?v=3"></script>
+<script src="/js/csp-actions.js?v=4"></script>
 <script src="/js/esc.js?v=1"></script>
   <script defer src="/script.js" data-website-id="f30f0aac-dc25-407f-8f70-cc389c9df496"></script>
 <style>
@@ -108,13 +108,35 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:.
 
   <div class="timeline">
 
-    <!-- 2026.12.002 — Actuelle -->
+    <!-- 2026.12.003 — Actuelle -->
     <div class="release latest">
+      <div class="release-dot"></div>
+      <div class="release-head">
+        <span class="release-version">2026.12.003</span>
+        <span class="release-date">Décembre 2026</span>
+        <span class="release-tag tag-latest">Actuelle</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-title">Connexion, boutons et première installation</div>
+          <ul class="change-list">
+            <li class="fix"><strong>Connexion et inscription au clavier</strong> réparées : chaque frappe relançait le formulaire.</li>
+            <li class="fix"><strong>Survoler un bouton</strong> ne l'actionne plus.</li>
+            <li class="fix"><strong>Import d'une table aléatoire</strong> et <strong>musiques personnelles</strong> : de nouveau utilisables.</li>
+            <li class="improve"><strong>Première installation</strong> : questions posées, code pour créer le premier compte administrateur, HTTPS et renouvellement du certificat fonctionnels.</li>
+            <li class="feat"><strong>Mode HTTP simple</strong> pour un réseau local ou un essai, sans nom de domaine.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2026.12.002 -->
+    <div class="release">
       <div class="release-dot"></div>
       <div class="release-head">
         <span class="release-version">2026.12.002</span>
         <span class="release-date">Décembre 2026</span>
-        <span class="release-tag tag-latest">Actuelle</span>
+        <span class="release-tag">Précédente</span>
       </div>
       <div class="release-body">
         <div class="change-group">
@@ -137,7 +159,6 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:.
       <div class="release-head">
         <span class="release-version">2026.12.001</span>
         <span class="release-date">Décembre 2026</span>
-        <span class="release-tag">Précédente</span>
       </div>
       <div class="release-body">
         <div class="change-group">
@@ -940,6 +961,6 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:.
 
 <script src="/js/api.js?v=2"></script>
 <script src="/js/page/releases.js?v=3"></script>
-  <script src="/js/csp-registry.js?v=2"></script>
+  <script src="/js/csp-registry.js?v=3"></script>
 </body>
 </html>

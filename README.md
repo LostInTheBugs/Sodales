@@ -46,18 +46,24 @@ cd Sodales
 sudo ./install.sh
 ```
 
-The script asks three questions at startup:
+The script asks how the application will be reached and where the database lives:
 
 **Web server** — three options:
-- Built-in Nginx (Docker) with automatic Let's Encrypt SSL — recommended for a fresh server
+- Built-in Nginx (Docker) with automatic Let's Encrypt certificate and renewal — for a fresh server with a domain name
 - Nginx or Apache already installed — the script prints the directives to add to your vhost
-- No proxy — the backend is exposed directly on port 8007
+- Plain HTTP, no domain — for a local network or a trial, on port 8080 (`WEB_PORT`)
 
 **Database** — two options:
 - Built-in PostgreSQL (Docker) — no configuration required
 - Existing PostgreSQL (local or remote) — you provide the connection URL; the numbered migrations are applied automatically (at install, at update, and at server start)
 
-The script then automatically generates the secrets (JWT, DB password) and starts the application.
+The script then generates the secrets (JWT, DB password), starts the application and prints a
+**setup code**: use it as the invite code to create the first account, which becomes the
+administrator. It stops working as soon as that account exists.
+
+The script can be run again at any time: answers and secrets already in `.env` are kept.
+For an unattended install, pass the answers as variables, e.g.
+`sudo WEB_CHOICE=3 DB_CHOICE=1 ./install.sh`.
 
 ## Tests
 
@@ -90,12 +96,7 @@ clone is enough for development. `SODALES_ASSETS_URL` overrides the download URL
 
 ## Configuration
 
-Copy the example file and edit the variables:
-
-```bash
-cp .env.example .env
-nano .env
-```
+`install.sh` creates `.env`. To change a value later, edit it and run `sudo ./install.sh` again.
 
 **Main environment variables:**
 
@@ -107,7 +108,10 @@ nano .env
 | `JWT_SECRET` | — | JWT secret key (auto-generated) |
 | `ALLOWED_ORIGIN` | — | Public URL for CORS |
 | `DOMAIN` | — | Domain name |
-| `COMPOSE_PROFILES` | `db,nginx` | Docker profiles: `db`, `nginx` |
+| `WEB_PORT` | `8080` | Port of the plain HTTP mode |
+| `TRUST_PROXY` | `1` | Number of trusted proxies in front of the backend |
+| `SETUP_CODE` | — | Invite code of the very first account (auto-generated) |
+| `COMPOSE_PROFILES` | — | Docker profiles: `db`, `nginx` (HTTPS), `http` — set by `install.sh` |
 
 **Dependencies:** Docker >= 20.10 with the Compose plugin, Git.
 
@@ -124,12 +128,12 @@ sudo ./update.sh
 docker compose logs -f rpg
 
 # Backup
-docker exec rpg-db pg_dump -U rpg rpg > backup_$(date +%Y%m%d).sql
+./backup.sh
 ```
 
 ## Version
 
-Current version: **2026.12.002**
+Current version: **2026.12.003**
 
 [Release notes and GitHub releases](https://github.com/LostInTheBugs/Sodales/releases)
 

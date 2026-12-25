@@ -2,6 +2,27 @@
 
 All notable changes to Sodales are documented in this file.
 
+## 2026.12.003 (2026-12-25)
+
+### Fixes — sign-in and buttons
+- **Signing in and registering with the keyboard work again.** Since 2026.09.012, the action engine reacted to every event: each keystroke submitted the form, regenerated the captcha and was discarded. Hovering a button was also enough to trigger it (dice rolls, dialogs…). Each element now only reacts to its own event.
+- Sign-in and registration each have their own captcha answer; the second one used to overwrite the first.
+- Importing a preset random table, playing and renaming (double-click) a custom music track work again.
+- Spell slots are no longer lost when a sheet left open during a level-up is saved.
+
+### Fixes — first installation
+- **The first account can be created**: `install.sh` prints a one-time setup code that creates the administrator. Registration used to require a code from an existing member.
+- **The installer asks its questions again.** `.env.example` shipped ready-made answers, so it always tried to get a certificate for `sodales.example.com`.
+- **Built-in HTTPS starts**: the nginx configuration no longer depends on files certbot does not create, and is reloaded once the certificate is there.
+- **Certificates are renewed**: the scheduled task targeted a service that does not exist. It now logs to `/var/log/certbot-renew.log`.
+- **The backend waits for the database** instead of running without tables; `/rpg/api/health` answers 503 until it is ready.
+- "No proxy" becomes a real **plain HTTP mode**: the site was not served at all.
+- Default maps are installed, uploads are writable by the unprivileged backend user, `TRUST_PROXY` reaches the backend, `.env` is readable by root only.
+- A PostgreSQL on the host (`localhost`) is reachable from the container.
+
+### Upgrade notes
+- **Built-in nginx installations: run `sudo ./install.sh` once** after updating. It keeps your settings and repairs the HTTPS configuration and the renewal task. Later updates are handled by `update.sh`.
+
 ## 2026.12.002 (2026-12-25)
 
 ### Fixes — game table
