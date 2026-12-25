@@ -23,6 +23,11 @@ const audioStates = new Map();
 // fogStates: `${campaignId}:${mapId}` → { circles: [{x,y,r}], allRevealed: bool }
 const fogStates = new Map();
 
+// Cibles de combat : campaignId → [{ from_token_id, to_token_id, player_id, revealed… }]
+// Partagé par tous les sockets : déclaré par connexion, chaque joueur avait sa
+// propre liste et le MJ ne voyait que celle du dernier à avoir ciblé.
+const campaignTargets = new Map();
+
 // visionModeStates: campaignId → 'all' | 'character' | 'none'
 const visionModeStates = new Map();
 
@@ -43,6 +48,23 @@ function scoped(handler, { gmOnly = false } = {}) {
     // Remplace le campaign_id du payload par celui du socket pour que
     // les handlers existants continuent de fonctionner sans modification
     return handler.call(this, { ...payload, campaign_id: cid }, cid);
+  };
+}
+
+const NIVEAU_MAX = 20; // D&D 5e
+
+/**
+ * Le lobby enregistre les sorts en tableau, la table de jeu en { list, slots, slots_used }.
+ * Fusionner un tableau dans un objet transformait la liste en clés « 0 », « 1 »…
+ */
+function normaliserSorts(spells) {
+  if (!Array.isArray(spells)) return spells || {};
+  return {
+    list: spells.map((s) => {
+      if (typeof s !== 'string') return s;
+      const m = s.match(/^(.+?)\s*\((?:niv\.?\s*(\d+)|cantrip)\)$/i);
+      return m ? { name: m[1].trim(), level: Number(m[2] || 0) } : { name: s, level: 0 };
+    }),
   };
 }
 
@@ -68,6 +90,28 @@ function securiserHandlers(socket) {
 }
 
 module.exports = function setupSocket(io) {
+
+  /** Cibles : le MJ les voit toutes, un joueur les siennes et celles révélées. */
+  function ciblesPour(dest, cibles) {
+    if (dest.data?.role === 'gm') return cibles;
+    return cibles.filter((t) => t.revealed || t.player_id === dest.data?.userId);
+  }
+  async function emitTargets(campaignId) {
+    const cibles = campaignTargets.get(campaignId) || [];
+    for (const dest of await io.in(campaignId).fetchSockets()) dest.emit('targets_state', ciblesPour(dest, cibles));
+  }
+
+  /** Brouillard d'une carte : mémoire, sinon base. null = jamais activé par le MJ. */
+  function lireBrouillard(campaignId, map) {
+    const cle = `${campaignId}:${map.id}`;
+    const enMemoire = fogStates.get(cle);
+    if (enMemoire) return enMemoire;
+    const f = map.fog_of_war;
+    if (!estObjet(f) || !(f.circles || f.allRevealed)) return null;
+    const etat = { circles: f.circles || [], allRevealed: !!f.allRevealed };
+    fogStates.set(cle, etat);
+    return etat;
+  }
 
   /** Envoie à chaque membre la version qui correspond à son rôle. */
   async function emitParRole(campaignId, event, pourMj, pourJoueur) {
@@ -125,6 +169,7 @@ module.exports = function setupSocket(io) {
         return next(new Error('Session révoquée'));
       }
       socket.user = payload;
+      socket.data.userId = payload.id;
       socket.join('user:' + socket.user.id); // room par utilisateur (révocation à chaud)
       next();
     } catch {
@@ -161,7 +206,7 @@ module.exports = function setupSocket(io) {
 
         // Carte active + tokens
         const map = await db.query(
-          'SELECT id,name,background_url,grid_size,width,height,is_active,fog_of_war,walls,lights,objects FROM maps WHERE campaign_id = $1 AND is_active = TRUE LIMIT 1',
+          'SELECT id,name,background_url,grid_size,width,height,is_active,fog_of_war,walls,lights,objects,drawings FROM maps WHERE campaign_id = $1 AND is_active = TRUE LIMIT 1',
           [campaign_id]
         );
         let tokens = [];
@@ -186,7 +231,10 @@ module.exports = function setupSocket(io) {
           messages: msgs.rows.reverse(),
           map: map.rows[0] || null,
           tokens,
+          fog: map.rows[0] ? lireBrouillard(campaign_id, map.rows[0]) : null,
         });
+        if (campaignTargets.has(campaign_id))
+          socket.emit('targets_state', ciblesPour(socket, campaignTargets.get(campaign_id)));
 
         // Envoyer l'état du combat actif si existant
         const existingCombat = combatStates.get(campaign_id);
@@ -199,21 +247,6 @@ module.exports = function setupSocket(io) {
         // Envoyer l'état audio actif si existant
         const existingAudio = audioStates.get(campaign_id);
         if (existingAudio) socket.emit('audio_state', existingAudio);
-
-        // Envoyer l'état du brouillard — priorité mémoire, sinon DB
-        const fogKey = map.rows[0] ? `${campaign_id}:${map.rows[0].id}` : null;
-        let existingFog = fogKey ? fogStates.get(fogKey) : null;
-        if (!existingFog && map.rows[0]?.fog_of_war) {
-          try {
-            const dbFog = typeof map.rows[0].fog_of_war === 'string'
-              ? JSON.parse(map.rows[0].fog_of_war) : map.rows[0].fog_of_war;
-            if (dbFog && (dbFog.circles || dbFog.allRevealed)) {
-              existingFog = dbFog;
-              fogStates.set(fogKey, existingFog);
-            }
-          } catch {}
-        }
-        if (existingFog) socket.emit('fog_update', { map_id: map.rows[0].id, ...existingFog });
 
         // Charger les réglages persistés depuis la DB et initialiser la mémoire
         const campRow  = await db.query('SELECT settings FROM campaigns WHERE id = $1', [campaign_id]);
@@ -430,6 +463,11 @@ module.exports = function setupSocket(io) {
           [token_id, cid]);
         if (!del.rows[0]) return;
         await emitToken(cid, del.rows[0], 'token_deleted', { token_id });
+        const cibles = campaignTargets.get(cid);
+        if (cibles?.some((t) => t.from_token_id === token_id || t.to_token_id === token_id)) {
+          campaignTargets.set(cid, cibles.filter((t) => t.from_token_id !== token_id && t.to_token_id !== token_id));
+          await emitTargets(cid);
+        }
       } catch (err) {
         console.error('[WS] token_delete error:', err);
       }
@@ -438,11 +476,17 @@ module.exports = function setupSocket(io) {
     // ── Changer la carte active (MJ) ──────────────────────
     socket.on('map_change', scoped(async ({ campaign_id, map_id }, cid) => {
       try {
-        await db.query('UPDATE maps SET is_active = FALSE WHERE campaign_id = $1', [cid]);
-        await db.query('UPDATE maps SET is_active = TRUE WHERE id = $1 AND campaign_id = $2', [map_id, cid]);
+        // Une seule requête : une carte inconnue ne désactive plus la carte en cours.
+        const change = await db.query(
+          `UPDATE maps SET is_active = (id = $2)
+           WHERE campaign_id = $1 AND EXISTS (SELECT 1 FROM maps WHERE id = $2 AND campaign_id = $1)`,
+          [cid, map_id]);
+        if (!change.rowCount) return;
+        campaignTargets.delete(cid); // les cibles désignent des jetons de l'ancienne carte
         const map = await db.query(
-          'SELECT id,name,background_url,grid_size,width,height,is_active,fog_of_war,walls,lights FROM maps WHERE id = $1 AND campaign_id = $2',
+          'SELECT id,name,background_url,grid_size,width,height,is_active,fog_of_war,walls,lights,objects,drawings FROM maps WHERE id = $1 AND campaign_id = $2',
           [map_id, cid]);
+        const fog = lireBrouillard(cid, map.rows[0]);
         // Tokens : les jetons invisibles (point 4 du rapport d'audit) ne
         // doivent partir QUE vers les MJ. L'envoi est donc filtré par
         // destinataire — filtrer sur le rôle de l'émetteur (toujours MJ ici,
@@ -457,8 +501,8 @@ module.exports = function setupSocket(io) {
         );
         const { npc_mode } = await getHpDisplay(cid);
         await emitParRole(cid, 'map_changed',
-          { map: map.rows[0], tokens: tokens.rows },
-          { map: map.rows[0], tokens: tokens.rows.filter((t) => t.visible).map((t) => tokenPourJoueur(t, npc_mode)) });
+          { map: map.rows[0], fog, tokens: tokens.rows },
+          { map: map.rows[0], fog, tokens: tokens.rows.filter((t) => t.visible).map((t) => tokenPourJoueur(t, npc_mode)) });
       } catch (err) {
         console.error('[WS] map_change error:', err);
       }
@@ -524,8 +568,12 @@ module.exports = function setupSocket(io) {
 
     // ── BROUILLARD DE GUERRE ──────────────────────────────────
     socket.on('fog_reveal', scoped(async ({ campaign_id, map_id, circles }, cid) => {
+      if (!Array.isArray(circles)) return;
+      const carte = (await db.query('SELECT id, fog_of_war FROM maps WHERE id=$1 AND campaign_id=$2', [map_id, cid])).rows[0];
+      if (!carte) return;
       const key = `${cid}:${map_id}`;
-      const state = fogStates.get(key) || { circles: [], allRevealed: false };
+      // Repartir de l'état enregistré : après un redémarrage, les zones déjà révélées étaient perdues.
+      const state = lireBrouillard(cid, carte) || { circles: [], allRevealed: false };
       state.circles.push(...circles);
       fogStates.set(key, state);
       io.to(campaign_id).emit('fog_update', { map_id, circles: state.circles, allRevealed: state.allRevealed });
@@ -582,95 +630,58 @@ module.exports = function setupSocket(io) {
     }));
 
     // ── DESSIN SUR LA CARTE ──────────────────────────────────
-    socket.on('draw_stroke', scoped(async ({ campaign_id, map_id, stroke }, cid) => {
-      // Charger les drawings existants depuis la DB
-      try {
-        const res = await db.query('SELECT drawings FROM maps WHERE id = $1 AND campaign_id = $2', [map_id, cid]);
-        if (!res.rows[0]) return;
-        let drawings = res.rows[0].drawings || [];
-        if (typeof drawings === 'string') drawings = JSON.parse(drawings);
-        drawings.push(stroke);
-        await db.query('UPDATE maps SET drawings = $1 WHERE id = $2 AND campaign_id = $3', [JSON.stringify(drawings), map_id, cid]);
-        socket.to(campaign_id).emit('draw_stroke', { stroke });
-      } catch (err) {
-        console.error('[WS] draw_stroke error:', err);
-      }
+    // Ajout et retrait en une requête : deux dessins simultanés ne s'écrasent plus.
+    socket.on('draw_stroke', scoped(async ({ map_id, stroke }, cid) => {
+      if (!estObjet(stroke) || !Array.isArray(stroke.points)) return;
+      const r = await db.query(
+        `UPDATE maps SET drawings = COALESCE(drawings, '[]'::jsonb) || jsonb_build_array($1::jsonb)
+         WHERE id = $2 AND campaign_id = $3`, [JSON.stringify(stroke), map_id, cid]);
+      if (r.rowCount) socket.to(cid).emit('draw_stroke', { map_id, stroke });
     }));
 
-    socket.on('draw_undo', scoped(async ({ campaign_id, map_id }, cid) => {
-      try {
-        const res = await db.query('SELECT drawings FROM maps WHERE id = $1 AND campaign_id = $2', [map_id, cid]);
-        if (!res.rows[0]) return;
-        let drawings = res.rows[0].drawings || [];
-        if (typeof drawings === 'string') drawings = JSON.parse(drawings);
-        if (drawings.length === 0) return;
-        const removed = drawings.pop();
-        await db.query('UPDATE maps SET drawings = $1 WHERE id = $2 AND campaign_id = $3', [JSON.stringify(drawings), map_id, cid]);
-        socket.to(campaign_id).emit('draw_undo', { removed });
-      } catch (err) {
-        console.error('[WS] draw_undo error:', err);
-      }
+    socket.on('draw_undo', scoped(async ({ map_id }, cid) => {
+      const r = await db.query(
+        `UPDATE maps SET drawings = drawings - -1
+         WHERE id = $1 AND campaign_id = $2 AND jsonb_array_length(drawings) > 0`, [map_id, cid]);
+      if (r.rowCount) socket.to(cid).emit('draw_undo', { map_id });
     }));
 
     socket.on('draw_clear', scoped(async ({ campaign_id, map_id }, cid) => {
       try {
         await db.query('UPDATE maps SET drawings = $1 WHERE id = $2 AND campaign_id = $3', ['[]', map_id, cid]);
-        socket.to(campaign_id).emit('draw_clear', {});
+        socket.to(campaign_id).emit('draw_clear', { map_id });
       } catch (err) {
         console.error('[WS] draw_clear error:', err);
       }
     }));
 
     // ── CIBLAGE ──────────────────────────────────────────────
-    // Stocké en mémoire : { campaign_id: [{ from_token_id, to_token_id, player_id, player_name, revealed }] }
-    const campaignTargets = new Map();
-
-    socket.on('set_target', scoped(async ({ campaign_id, from_token_id, to_token_id, to_token_name }) => {
-      if (!campaignTargets.has(campaign_id)) campaignTargets.set(campaign_id, []);
-      const targets = campaignTargets.get(campaign_id);
-      // Supprimer l'ancienne cible du même joueur pour le même from_token
-      const idx = targets.findIndex(t => t.player_id === socket.user.id && t.from_token_id === from_token_id);
-      const target = { from_token_id, to_token_id, to_token_name: to_token_name || 'Inconnu', player_id: socket.user.id, player_name: socket.user.username, revealed: false };
-      if (idx >= 0) targets[idx] = target;
-      else targets.push(target);
-      // Envoyer au MJ toutes les cibles
-      if (socket.data?.role === 'gm') {
-        io.to(campaign_id).emit('targets_state', targets.map(t => ({ ...t, player_name: t.player_id === socket.user.id ? t.player_name : t.player_name })));
-      } else {
-        // Joueur : voir ses propres cibles, le MJ voit tout
-        socket.emit('targets_state', targets.filter(t => t.player_id === socket.user.id || t.revealed));
-        const gmSockets = (await io.in(campaign_id).fetchSockets()).filter((dest) => dest.data?.role === 'gm');
-        gmSockets.forEach((gmSocket) => gmSocket.emit('targets_state', targets));
-      }
+    socket.on('set_target', scoped(async ({ from_token_id, to_token_id, to_token_name }, cid) => {
+      if (!from_token_id || !to_token_id) return;
+      // Une seule cible par joueur et par jeton attaquant
+      const autres = (campaignTargets.get(cid) || [])
+        .filter((t) => !(t.player_id === socket.user.id && t.from_token_id === from_token_id));
+      campaignTargets.set(cid, [...autres, {
+        from_token_id, to_token_id, to_token_name: to_token_name || 'Inconnu',
+        player_id: socket.user.id, player_name: socket.user.username, revealed: false,
+      }]);
+      await emitTargets(cid);
     }));
 
-    socket.on('clear_target', scoped(async ({ campaign_id, from_token_id }) => {
-      if (campaignTargets.has(campaign_id)) {
-        const targets = campaignTargets.get(campaign_id);
-        const cleared = targets.filter(t => !(t.player_id === socket.user.id && t.from_token_id === from_token_id));
-        campaignTargets.set(campaign_id, cleared);
-        // Notifier le MJ
-        const gmSockets = (await io.in(campaign_id).fetchSockets()).filter((dest) => dest.data?.role === 'gm');
-        gmSockets.forEach((gmSocket) => gmSocket.emit('targets_state', cleared));
-        socket.emit('targets_state', cleared.filter(t => t.player_id === socket.user.id || t.revealed));
-      }
+    socket.on('clear_target', scoped(async ({ from_token_id }, cid) => {
+      if (!campaignTargets.has(cid)) return;
+      campaignTargets.set(cid, campaignTargets.get(cid)
+        .filter((t) => !(t.player_id === socket.user.id && t.from_token_id === from_token_id)));
+      await emitTargets(cid);
     }));
 
-    socket.on('reveal_targets_on_roll', scoped(async ({ campaign_id, from_token_id, dice_data }) => {
-      if (!campaignTargets.has(campaign_id)) return;
-      const targets = campaignTargets.get(campaign_id);
-      // Trouver les cibles du joueur pour ce token
-      const playerTargets = targets.filter(t => t.player_id === socket.user.id && t.from_token_id === from_token_id);
-      for (const t of playerTargets) {
-        // Vérifier si d'autres ennemis sont adjacents à la cible
-        // La vérification est faite côté client, on reçoit l'info
-        t.revealed = true;
+    // La présence d'ennemis adjacents est vérifiée côté client avant l'envoi.
+    socket.on('reveal_targets_on_roll', scoped(async ({ from_token_id }, cid) => {
+      if (!campaignTargets.has(cid)) return;
+      for (const t of campaignTargets.get(cid)) {
+        if (t.player_id === socket.user.id && t.from_token_id === from_token_id) t.revealed = true;
       }
-      // Mettre à jour tous les joueurs
-      const gmSockets = (await io.in(campaign_id).fetchSockets()).filter((dest) => dest.data?.role === 'gm');
-      gmSockets.forEach((gmSocket) => gmSocket.emit('targets_state', targets));
-      socket.to(campaign_id).emit('targets_state', targets.filter(t => t.revealed));
-      socket.emit('targets_state', targets.filter(t => t.player_id === socket.user.id || t.revealed));
+      await emitTargets(cid);
     }));
 
     // ── HANDOUTS (broadcast partage) ─────────────────────────
@@ -755,6 +766,21 @@ module.exports = function setupSocket(io) {
       if (!estObjet(combatant)) return;
       const state = combatStates.get(campaign_id);
       if (!state) return;
+      // Seuls le jet et la couleur viennent du joueur : le reste est lu en base.
+      const perso = (await db.query(
+        'SELECT id, name, user_id, hp_current, hp_max FROM characters WHERE id = $1 AND campaign_id = $2',
+        [combatant.char_id, campaign_id])).rows[0];
+      if (!perso || (perso.user_id !== socket.user.id && socket.data?.role !== 'gm')) return;
+      combatant = {
+        id: String(combatant.id || perso.id).slice(0, 60),
+        char_id: perso.id,
+        name: perso.name,
+        initiative: Math.max(-20, Math.min(60, Math.trunc(Number(combatant.initiative)) || 0)),
+        hp: perso.hp_current ?? perso.hp_max,
+        hp_max: perso.hp_max,
+        color: /^(#[0-9a-f]{3,8}|hsl\([\d.,% ]+\))$/i.test(combatant.color) ? combatant.color : '#888',
+        is_pc: true,
+      };
       // Vérifier que ce perso n'est pas déjà dans la liste
       if (state.combatants.find(c => c.char_id === combatant.char_id)) return;
       state.combatants.push(combatant);
@@ -1139,6 +1165,9 @@ module.exports = function setupSocket(io) {
         const hitDie  = dnd5eHitDie(char.class);
         const conmod  = dnd5eConMod(char.stats);
         const oldLvl  = char.level;
+        if (oldLvl >= NIVEAU_MAX) {
+          return socket.emit('level_up_error', { message: `${char.name} est déjà au niveau maximum (${NIVEAU_MAX}).` });
+        }
         const newLvl  = oldLvl + 1;
         const avgHp   = Math.max(1, Math.floor(hitDie / 2) + 1 + conmod);
 
@@ -1254,7 +1283,7 @@ module.exports = function setupSocket(io) {
 
         // Emplacements de sorts recalculés
         const newSlots = dnd5eSpellSlots(char.class, char.subclass, newLevel);
-        const currentSpells    = char.spells || {};
+        const currentSpells    = normaliserSorts(char.spells);
         const currentSlotsUsed = currentSpells.slots_used || {};
         const newSlotsUsed     = {};
         for (const [lvl, max] of Object.entries(newSlots)) {

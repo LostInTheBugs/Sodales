@@ -15,7 +15,7 @@ const path = require('node:path');
 const { Client } = require('pg');
 const { Pool } = require('pg');
 const H = require('./helpers');
-const { runMigrations } = require('../migrations/run');
+const { runMigrations, lister } = require('../migrations/run');
 
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 
@@ -44,21 +44,21 @@ describe('Migrations — base vierge', () => {
   before(async () => { db = await freshDb('vierge'); });
   after(async () => { await dropDb(db.name, db.pool); });
 
-  test('applique 001 et crée les tables du schéma', async () => {
+  test('applique toutes les migrations, dans l\'ordre, et crée les tables du schéma', async () => {
     const { applied } = await runMigrations(db.pool, silence);
-    assert.deepEqual(applied, ['001_initial_schema.sql']);
+    assert.deepEqual(applied, lister());
     const r = await db.pool.query("SELECT to_regclass('public.users') AS u, to_regclass('public.campaigns') AS c");
     assert.ok(r.rows[0].u, 'la table users doit exister');
     assert.ok(r.rows[0].c, 'la table campaigns doit exister');
-    const v = await db.pool.query('SELECT version FROM schema_migrations');
-    assert.deepEqual(v.rows.map((x) => x.version), ['001_initial_schema.sql']);
+    const v = await db.pool.query('SELECT version FROM schema_migrations ORDER BY version');
+    assert.deepEqual(v.rows.map((x) => x.version), lister());
   });
 
   test('relancer ne rejoue rien (idempotent)', async () => {
     const { applied } = await runMigrations(db.pool, silence);
     assert.deepEqual(applied, []);
     const n = await db.pool.query('SELECT COUNT(*)::int AS n FROM schema_migrations');
-    assert.equal(n.rows[0].n, 1);
+    assert.equal(n.rows[0].n, lister().length);
   });
 });
 
@@ -67,15 +67,15 @@ describe('Migrations — base existante sans historique (baseline)', () => {
   before(async () => { db = await freshDb('baseline'); });
   after(async () => { await dropDb(db.name, db.pool); });
 
-  test('001 est marquée appliquée sans être rejouée', async () => {
+  test('001 est marquée appliquée sans être rejouée, les suivantes sont appliquées', async () => {
     // simule une installation antérieure : schéma présent, pas d'historique
     const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, '001_initial_schema.sql'), 'utf8');
     await db.pool.query(sql);
     const r = await runMigrations(db.pool, silence);
     assert.equal(r.baseline, true);
-    assert.deepEqual(r.applied, [], 'aucune migration ne doit être rejouée');
-    const v = await db.pool.query('SELECT version FROM schema_migrations');
-    assert.deepEqual(v.rows.map((x) => x.version), ['001_initial_schema.sql']);
+    assert.deepEqual(r.applied, lister().slice(1), '001 ne doit pas être rejouée');
+    const v = await db.pool.query('SELECT version FROM schema_migrations ORDER BY version');
+    assert.deepEqual(v.rows.map((x) => x.version), lister());
   });
 });
 

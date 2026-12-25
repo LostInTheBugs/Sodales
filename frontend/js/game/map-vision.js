@@ -173,6 +173,13 @@ let fogCanvas = null, fogCtx = null;
 let fogPainting = false;
 let fogBrushRadius = 2; // in grid squares
 
+/** Applique le brouillard d'une carte ; null ou [] = jamais activé par le MJ. */
+function applyFog(f) {
+  if (typeof f === 'string') { try { f = JSON.parse(f); } catch { f = null; } }
+  fogEnabled = !!(f && (f.circles || f.allRevealed));
+  fogState = { circles: (fogEnabled && f.circles) || [], allRevealed: !!(fogEnabled && f.allRevealed) };
+}
+
 function initFogCanvas() {
   fogCanvas = document.createElement('canvas');
   fogCanvas.width = canvas.width; fogCanvas.height = canvas.height;

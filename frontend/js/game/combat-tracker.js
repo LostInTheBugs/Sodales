@@ -380,18 +380,21 @@ function setupGameSocket(socket) {
   });
 
   // ── Réception dessins distants ──
-  socket.on('draw_stroke', ({ stroke }) => {
+  socket.on('draw_stroke', ({ map_id, stroke }) => {
+    if (map_id !== currentMap?.id) return;
     drawStrokes.push(stroke);
     drawMap();
   });
 
-  socket.on('draw_undo', ({ removed }) => {
+  socket.on('draw_undo', ({ map_id }) => {
+    if (map_id !== currentMap?.id) return;
     // Retirer le dernier stroke (correspond au pop distant)
     if (drawStrokes.length > 0) drawStrokes.pop();
     drawMap();
   });
 
-  socket.on('draw_clear', () => {
+  socket.on('draw_clear', ({ map_id }) => {
+    if (map_id !== currentMap?.id) return;
     drawStrokes = [];
     drawMap();
   });

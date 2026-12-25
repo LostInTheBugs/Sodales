@@ -187,35 +187,61 @@ router.delete('/', async (req, res) => {
         return res.status(400).json({ error: `Destinataire requis pour le transfert de la campagne ${cid}` });
     }
 
-    // 3. Traiter les campagnes possédées
-    for (const action of campaign_actions) {
-      if (!ownedIds.includes(action.campaign_id)) continue; // ignorer les campagnes non possédées
+    // 3. Tout ou rien : un échec en cours de route ne laisse pas un compte à moitié supprimé
+    const nouveauxMj = [];
+    const client = await db.pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const action of campaign_actions) {
+        if (!ownedIds.includes(action.campaign_id)) continue; // ignorer les campagnes non possédées
 
-      if (action.action === 'delete') {
-        await db.query('DELETE FROM campaigns WHERE id = $1 AND owner_id = $2',
-          [action.campaign_id, req.user.id]);
-      } else if (action.action === 'transfer') {
-        // Vérifier que le destinataire est bien membre de la campagne
-        const memberCheck = await db.query(
-          'SELECT 1 FROM campaign_members WHERE campaign_id = $1 AND user_id = $2',
-          [action.campaign_id, action.transfer_to]
-        );
-        if (!memberCheck.rows[0])
-          return res.status(400).json({ error: 'Le destinataire n\'est pas membre de la campagne' });
-        await db.query('UPDATE campaigns SET owner_id = $1 WHERE id = $2 AND owner_id = $3',
-          [action.transfer_to, action.campaign_id, req.user.id]);
+        if (action.action === 'delete') {
+          await client.query('DELETE FROM campaigns WHERE id = $1 AND owner_id = $2',
+            [action.campaign_id, req.user.id]);
+        } else if (action.action === 'transfer') {
+          // Le destinataire doit être membre ; il devient MJ, sinon la campagne n'en a plus.
+          const membre = await client.query(
+            "UPDATE campaign_members SET role = 'gm' WHERE campaign_id = $1 AND user_id = $2 AND user_id <> $3",
+            [action.campaign_id, action.transfer_to, req.user.id]
+          );
+          if (!membre.rowCount) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Le destinataire n\'est pas membre de la campagne' });
+          }
+          await client.query('UPDATE campaigns SET owner_id = $1 WHERE id = $2 AND owner_id = $3',
+            [action.transfer_to, action.campaign_id, req.user.id]);
+          // Le journal appartient à la campagne : sans cela il serait supprimé avec le compte.
+          await client.query('UPDATE handouts SET created_by = $1 WHERE campaign_id = $2 AND created_by = $3',
+            [action.transfer_to, action.campaign_id, req.user.id]);
+          nouveauxMj.push(action);
+        }
+      }
+
+      // 4. Personnages : détachés si demandé, sinon supprimés en cascade
+      if (keep_characters) {
+        await client.query('UPDATE characters SET user_id = NULL WHERE user_id = $1', [req.user.id]);
+      }
+
+      // 5. Supprimer l'utilisateur
+      await client.query('DELETE FROM users WHERE id = $1', [req.user.id]);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    const io = req.app.get('io');
+    if (io) {
+      io.in('user:' + req.user.id).disconnectSockets(true);
+      // Nouveau MJ déjà en partie : ses droits s'appliquent sans attendre une reconnexion
+      for (const { campaign_id, transfer_to } of nouveauxMj) {
+        for (const s of await io.in('user:' + transfer_to).fetchSockets()) {
+          if (s.rooms.has(campaign_id)) s.data.role = 'gm';
+        }
       }
     }
-
-    // 4. Gérer les personnages
-    if (keep_characters) {
-      // Détacher les personnages (user_id → NULL)
-      await db.query('UPDATE characters SET user_id = NULL WHERE user_id = $1', [req.user.id]);
-    }
-    // Si keep_characters = false, la contrainte ON DELETE CASCADE s'en charge automatiquement
-
-    // 5. Supprimer l'utilisateur
-    await db.query('DELETE FROM users WHERE id = $1', [req.user.id]);
 
     console.info(`[ACCOUNT] Compte supprimé : ${req.user.username} (${req.user.email})`);
     res.json({ ok: true });

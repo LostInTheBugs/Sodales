@@ -95,12 +95,8 @@ function initCanvas() {
     mapWalls   = Array.isArray(currentMap.walls)   ? currentMap.walls   : [];
     mapObjects = Array.isArray(currentMap.objects) ? currentMap.objects : [];
     // Charger les dessins existants
-    const savedDrawings = currentMap.drawings;
-    if (savedDrawings && Array.isArray(savedDrawings)) {
-      drawStrokes = savedDrawings;
-    } else if (typeof savedDrawings === 'string') {
-      try { drawStrokes = JSON.parse(savedDrawings) || []; } catch { drawStrokes = []; }
-    }
+    drawStrokes = readDrawings(currentMap);
+    applyFog(currentMap.fog_of_war); // dès le premier affichage, sans attendre le socket
     syncLightsFromObjects();
     // Charger les tokens
     API.maps.tokens(CAMPAIGN_ID, currentMap.id).then(t => { gameTokens = t; drawMap(); }).catch(() => {});

@@ -2,6 +2,21 @@
 
 All notable changes to Sodales are documented in this file.
 
+## 2026.12.002 (2026-12-25)
+
+### Fixes — game table
+- **Fog of war no longer vanishes when the map changes.** Players saw the whole new map until they reloaded. Fog now travels with the map, and revealing an area after a server restart no longer erases what was already revealed.
+- **Drawings survive a reload** and objects survive a map change. Simultaneous drawings no longer overwrite each other.
+- **Targets are shared**: the GM sees every player's target, not only the last one; a player sees their own and the revealed ones.
+- **"Delete token" and "Attack" in the token menu work again** — both read the token after it had been cleared.
+- **Transferring a campaign** when deleting an account makes the new owner GM and keeps the journal. The whole deletion is now a single transaction.
+- **Initiative**: name and hit points are read from the character sheet; a player can no longer submit someone else's character or arbitrary values.
+- **Level-up** stops at 20 and no longer corrupts spells of characters created in the lobby.
+- Switching to an unknown map no longer leaves the campaign without an active map.
+
+### Database
+- Migration `002_reparations.sql` gives a GM back to campaigns left without one, and repairs spell lists damaged by past level-ups.
+
 ## 2026.12.001 (2026-12-25)
 
 ### Security

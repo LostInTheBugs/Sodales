@@ -550,8 +550,6 @@ async function switchMap(mapId) {
   socket.emit('map_change', { campaign_id: CAMPAIGN_ID, map_id: mapId });
   campaignMaps.forEach(m => m.is_active = m.id === mapId);
   renderMapsList();
-  // Reset fog for new map
-  fogState = { circles: [], allRevealed: false };
 }
 
 function openNewMapModal() {
@@ -863,8 +861,9 @@ function toggleCondition(condId) {
 
 function deleteSelectedToken() {
   if (!conditionMenuToken) return;
+  const token_id = conditionMenuToken.id; // hideConditionMenu() remet conditionMenuToken à null
   hideConditionMenu();
-  socket?.emit('token_delete', { campaign_id: CAMPAIGN_ID, token_id: conditionMenuToken.id });
+  socket?.emit('token_delete', { campaign_id: CAMPAIGN_ID, token_id });
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -936,9 +935,9 @@ function setTarget() {
 }
 
 function openCombatAttack() {
-  hideConditionMenu();
   if (!conditionMenuToken) return;
-  _combatTarget   = conditionMenuToken;
+  _combatTarget   = conditionMenuToken; // avant hideConditionMenu(), qui la remet à null
+  hideConditionMenu();
   _combatAttacker = selectedToken ? gameTokens.find(t => t.id === selectedToken) : null;
 
   document.getElementById('combatAttackerLabel').textContent = _combatAttacker?.label || _combatAttacker?.char_name || '— aucun —';

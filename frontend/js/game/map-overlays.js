@@ -227,6 +227,13 @@ function endDrawStroke() {
   }
 }
 
+/** Dessins enregistrés d'une carte (tableau, ou JSON en texte). */
+function readDrawings(map) {
+  let d = map?.drawings;
+  if (typeof d === 'string') { try { d = JSON.parse(d); } catch { d = null; } }
+  return Array.isArray(d) ? d : [];
+}
+
 function drawStrokesOnMap() {
   const allStrokes = drawStrokes.concat(drawCurrentStroke ? [drawCurrentStroke] : []);
   for (const s of allStrokes) {

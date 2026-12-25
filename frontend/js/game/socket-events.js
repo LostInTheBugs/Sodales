@@ -33,17 +33,15 @@ function connectSocket() {
     updateTableOnlineCount();
   });
 
-  socket.on('campaign_state', ({ messages, map, tokens }) => {
+  socket.on('campaign_state', ({ messages, map, tokens, fog }) => {
     messages.forEach(addChatMessage);
     if (map) {
       currentMap = map;
       mapWalls   = Array.isArray(map.walls)   ? map.walls   : [];
       mapObjects = Array.isArray(map.objects) ? map.objects : [];
       // Charger les dessins de la nouvelle carte
-      const sd = map.drawings;
-      if (sd && Array.isArray(sd)) drawStrokes = sd;
-      else if (typeof sd === 'string') { try { drawStrokes = JSON.parse(sd) || []; } catch { drawStrokes = []; } }
-      else drawStrokes = [];
+      drawStrokes = readDrawings(map);
+      applyFog(fog);
       syncLightsFromObjects();
       drawMap();
     }
@@ -76,15 +74,18 @@ function connectSocket() {
 
   socket.on('token_created', (token) => { gameTokens.push(token); drawMap(); });
   socket.on('token_deleted', ({ token_id }) => { gameTokens = gameTokens.filter(t => t.id !== token_id); drawMap(); });
-  socket.on('map_changed', ({ map, tokens }) => {
+  socket.on('map_changed', ({ map, tokens, fog }) => {
     currentMap = map;
     gameTokens = tokens || [];
     mapWalls   = Array.isArray(map.walls)   ? map.walls   : [];
     mapObjects = Array.isArray(map.objects) ? map.objects : [];
     syncLightsFromObjects();
     _invalidateVisionAll();
-    fogState = { circles: [], allRevealed: false };
-    fogEnabled = false;
+    applyFog(fog);
+    drawStrokes = readDrawings(map);
+    drawCurrentStroke = null;
+    campaignTargets.length = 0;
+    myTargets = [];
     drawMap();
     addSystemMessage('La carte a changé');
     if (myRole === 'gm') loadMaps();
